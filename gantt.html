@@ -55,12 +55,9 @@
   .mini-btns button{width:17px;height:17px;line-height:14px;padding:0;border:1px solid var(--grid);background:#fff;color:var(--ink);font-size:12px;cursor:pointer;border-radius:2px}
   .mini-btns button:hover{background:#e9e9e9}
   .add-btn{width:22px;height:22px;line-height:22px;padding:0;border:none;background:transparent;color:var(--ink);font-size:15px;cursor:pointer;border-radius:0;display:flex;align-items:center;justify-content:center}
-  .del-btn{padding:0;border:none;background:transparent;color:#555;font-size:14px;cursor:pointer}
-  /* 删除格：-号上下左右居中；整格悬停变暖红、-号变暖绿，点整格弹出确认 */
-  .lc.del-cell{cursor:pointer;display:flex;align-items:center;justify-content:center}
-  .lc.del-cell .del-btn{display:flex;align-items:center;justify-content:center;width:100%;height:100%;line-height:1}
-  .lc.del-cell:hover{background:#e06a45}
-  .lc.del-cell:hover .del-btn{color:#d9f08a}
+  /* 序号格：单击弹出「删除」选项菜单 */
+  .lc.rowno-cell{cursor:pointer}
+  .lc.rowno-cell:hover{background:#f2f6fb}
   /* 新增格：整格悬停变暖绿、+号变白，点整格即新增子任务 */
   .foot-cell.add-cell{cursor:pointer}
   .foot-cell.add-cell:hover{background:#79ad4a}
@@ -99,6 +96,12 @@
   /* ✔ 完成态：只显示绿色对勾，不要外圈圆底 */
   .dot.done{width:16px;height:16px;background:transparent;border-radius:0}
   .dot.done::after{content:"\2714";display:block;text-align:center;color:#3fae5a;font-size:15px;font-weight:700;line-height:16px}
+  /* 锁定列：绿色闭锁=已锁定(进度条只读)，灰色开锁=当前状态的进度条可修改；✔ 完成态强制绿且不可点 */
+  .lc.lock-cell{cursor:pointer}
+  .lc.lock-cell.disabled{cursor:default}
+  .lock-icon{width:16px;height:16px;display:block;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .lock-icon.locked{stroke:#3fae5a}
+  .lock-icon.unlocked{stroke:#9a9a9a}
   /* 状态格：单击切换灰/绿，按住上下拖动可重排子任务 */
   #leftRows{position:relative}
   .lc.status-cell{cursor:grab;user-select:none}
@@ -117,6 +120,8 @@
   .mon:last-child{border-right:none}
   .mon-label{position:relative;z-index:2;white-space:nowrap;font-size:11px}
   .day{width:var(--col);flex:none;height:100%;border-right:1px dotted #cfcfcf;display:flex;align-items:center;justify-content:center;font-size:11px;color:#555;cursor:pointer;user-select:none;position:relative;background:var(--head)}
+  /* 起始日期之前的 5 个只读回看列：浅灰、不可点击、不参与任何日期/进度索引 */
+  .day.pre-day{color:#aaa;background:#f7f7f7;cursor:default}
   .day:last-child{border-right:none}
   /* 日期格操作菜单：fixed 挂 body，避开 scroll-area 的 overflow:hidden 裁剪 */
   .date-menu{position:fixed;z-index:1100;min-width:78px;background:#fff;border:1px solid #cfcfcf;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:3px}
@@ -125,6 +130,19 @@
   .date-menu button+button{margin-top:2px}
   /* 单击日期格弹出菜单时，该格临时染成浅蓝；关闭菜单即恢复 */
   .day.menu-active{background:var(--hl)}
+  /* 序号列菜单：删除 / 依赖；悬停「依赖」展开任务多选列表 */
+  .lock-menu{position:fixed;z-index:1150;min-width:92px;background:#fff;border:1px solid #cfcfcf;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:3px}
+  .lock-menu button,.lock-menu .lm-dep{display:block;width:100%;padding:6px 12px;border:none;border-radius:3px;background:#fff;color:var(--ink);font-family:inherit;font-size:12px;text-align:center;cursor:pointer}
+  .lock-menu button:hover,.lock-menu .lm-dep:hover{background:#eaf3fd;color:#2b6cb0}
+  .lock-menu button+button,.lock-menu button+.lm-dep{margin-top:2px}
+  .lock-menu button:disabled,.lock-menu .lm-dep.lm-off{color:#bbb!important;background:#fff!important;cursor:default}
+  .lm-dep{position:relative}
+  .lm-dep::after{content:"\203A";float:right;color:#888}
+  .lm-sub{position:absolute;left:100%;top:-4px;z-index:1160;min-width:156px;max-height:270px;overflow:auto;background:#fff;border:1px solid #cfcfcf;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:4px}
+  .lm-sub label{display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;color:var(--ink);cursor:pointer;white-space:nowrap;border-radius:3px}
+  .lm-sub label:hover{background:#eaf3fd}
+  .lm-sub input{margin:0;cursor:pointer}
+  .lm-sub .lm-empty{padding:8px;font-size:12px;color:#999;text-align:center}
   .rows-wrap{position:relative}
   .trow{height:var(--row);border-bottom:1px solid #e6e6e6;position:relative}
   .trow:last-child{border-bottom:none}
@@ -141,6 +159,15 @@
   .bar-late.flat-left{border-radius:0 3px 3px 0}
   /* 实际进度条最后一格上的百分数（绿色格数 / 灰色格数） */
   .bar-pct{position:absolute;height:16px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;white-space:nowrap;pointer-events:none;z-index:3;transform:translateX(-50%)}
+  /* 依赖箭头：菱形左右半面，高度与灰条相同；上下两角倒圆、尖端保持尖锐；成对同色，多个依次往后排 */
+  .dep-arrow{position:absolute;height:16px;width:10px;pointer-events:none;z-index:4}
+  /* path() 与 gantt.py 的 _arrow_path 用同一套 10x16 几何：Q 曲线把上下两个角削圆 */
+  /* 左右两个方向都做圆角（本任务与被依赖任务的箭头同样处理）；尖端保持尖锐 */
+  /* 前一行的 polygon 是不支持 path() 的浏览器降级方案 */
+  .dep-arrow.left{clip-path:polygon(0 50%,100% 0,100% 100%);
+                  clip-path:path("M 0 8 L 6.88 2.50 Q 10 0 10 4 L 10 12 Q 10 16 6.88 13.50 Z")}
+  .dep-arrow.right{clip-path:polygon(0 0,100% 50%,0 100%);
+                   clip-path:path("M 10 8 L 3.12 2.50 Q 0 0 0 4 L 0 12 Q 0 16 3.12 13.50 Z")}
   .today-line,.end-line{position:absolute;top:0;bottom:0;border-left:1px dashed var(--blue);pointer-events:none;z-index:6;opacity:.85}
   .today-badge,.end-badge{position:absolute;top:30px;transform:translateX(-50%);font-size:10px;color:var(--blue);background:#fff;padding:0 2px;z-index:30;pointer-events:none}
   .today-dot,.end-dot{position:absolute;top:23px;width:7px;height:7px;border-radius:50%;transform:translateX(-50%);z-index:30;pointer-events:none}
@@ -205,8 +232,11 @@
 (function(){
   "use strict";
   var COL = 34, ROW = 36;
+  var PRE_DAYS = 5, PRE_W = PRE_DAYS*COL;   // 起始日期之前可往前回看的 5 天（只读展示列）
   var NAME_W = 296;                 // 任务名称列宽（右边线可拖动）
-  var FIXED_W = 40 + 64;            // −按钮列 + 任务状态列
+  var NUM_W = 40;                   // 序号列宽（在任务状态列前）
+  var LOCK_W = 40;                  // 末尾锁定列宽
+  var FIXED_W = NUM_W + 64 + LOCK_W;       // 序号列 + 任务状态列 + 锁定列
 
   // ---- 时间轴模型 ----
   // projectStart: 项目开始日期(Date)，未选择时为 null
@@ -244,6 +274,14 @@
   function isSundayCol(i){
     return i>0 && i<timeline.length && timeline[i].getDay()===0;
   }
+  // 前置回看列：i<PRE_DAYS 为 projectStart 之前的日期；i>=PRE_DAYS 对应 timeline[i-PRE_DAYS]
+  // 这些列只作为滑块往左滑 5 天的可视余量，不进入 timeline，也不参与 bars/gbars/日期菜单索引
+  function preDateAt(i){ return addDays(projectStart, i-PRE_DAYS); }
+  function axisDateAt(i){ return i<PRE_DAYS ? preDateAt(i) : timeline[i-PRE_DAYS]; }
+  function isSundayAxisCol(i){
+    var d=axisDateAt(i);
+    return i!==PRE_DAYS && !!d && d.getDay()===0;   // 起始格(i=PRE_DAYS)始终绿色，不染色
+  }
 
   var tasks = [];   // 默认清空所有子任务
   var deps = [];
@@ -257,14 +295,14 @@
   function fmt(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
   function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
   function totalCols(){ return timeline.length + (projectStart ? 1 : 0); } // 日期列 + 追加用的+号列
-  // 当天蓝色虚线的水平位置：
-  // 今天 < 开始日期 → 开始日期格左边线(x=0)；今天 = 开始日期 → 开始格中间(x=COL/2)；每过一天右移一格
+  // 当天蓝色虚线的水平位置（内容坐标，含前置回看列偏移 PRE_W）：
+  // 今天 < 开始日期 → 开始日期格左边线；今天 = 开始日期 → 开始格中间；每过一天右移一格
   function todayLineX(){
-    if(!projectStart) return 0;
+    if(!projectStart) return PRE_W;
     var dayDiff = Math.round((TODAY_DATE - projectStart)/86400000);
-    if(dayDiff < 0) return 0;
-    if(dayDiff === 0) return COL/2;
-    return dayDiff*COL + COL/2;
+    if(dayDiff < 0) return PRE_W;
+    if(dayDiff === 0) return PRE_W + COL/2;
+    return PRE_W + dayDiff*COL + COL/2;
   }
   // 某个 ISO 日期所在日期格在 timeline 中的索引；找不到（已被移出）返回 -1
   function indexOfDate(iso){
@@ -281,7 +319,7 @@
   // 截止虚线的水平位置：与 todayLineX 同基准，落在对应日期格正中
   function endLineX(){
     var i=endIndex();
-    return i<0 ? null : i*COL + COL/2;
+    return i<0 ? null : PRE_W + i*COL + COL/2;
   }
   // 截止日期气泡文字：由实际日期格生成，如 1/23
   function endDateLabel(){
@@ -357,9 +395,14 @@
     var btn=document.createElement("button"); btn.className="toast-undo"; btn.textContent="撤销";
     btn.onclick=function(){
       if(undoState){
-        tasks.splice(undoState.index,0,undoState.task);
+        var at=undoState.index;
+        tasks.forEach(function(x){   // 插回原位置，其余任务依赖索引整体后移
+          x.deps=normalizeDeps(x).map(function(i){return i>=at?i+1:i;});
+        });
+        undoState.task.deps=undoState.removedDeps;   // 记录的是删除前的坐标，正好等于恢复后的坐标
+        tasks.splice(at,0,undoState.task);
         deps=undoState.deps;
-        selectedTask=undoState.index;
+        selectedTask=at;
         undoState=null;
       }
       clearToast(); render();
@@ -454,6 +497,75 @@
     return out;
   }
 
+  // ===== 锁定列：绿色闭锁=已锁定(只读)，灰色开锁=当前状态的进度条可修改 =====
+  // 锁定来源有二：手动锁定 t.locked、✔ 完成态强制锁定
+  // 依赖阻塞不参与锁色：依赖只限制绿条(实际进度)与状态切换，灰条(计划)仍可编辑
+  // ✔ 完成态下锁强制显示绿色且不可点击、不可改变，退出完成态后恢复原值
+  function validDeps(arr,n){
+    return Array.isArray(arr) ? arr.map(function(c){return +c;}).filter(function(c){return Number.isInteger(c)&&c>=0&&c<n;}) : [];
+  }
+  function normalizeDeps(t){ return validDeps(t.deps, tasks.length).sort(function(a,b){return a-b;}); }
+  // 依赖箭头配色：高饱和的红/橙/黄/粉/紫/蓝，刻意避开绿色系（页面主体为绿色，箭头需一眼可辨）
+  // 24 色不够时按确定性 HSL 序列继续扩展，仍避开绿系色相
+  var DEP_COLORS=["#e63946","#ff7a00","#f7b500","#ff3d9a","#8b5cf6","#2f7ff0",
+                  "#f03e3e","#ff9f1c","#6d3bf5","#00a6ff","#d6246e","#ff5722",
+                  "#ff2d95","#b517ff","#4361ff","#0091ff","#ff6d00","#ffd60a",
+                  "#f20061","#8338ec","#1b6bff","#e040fb","#ff2e2e","#ff8fab"];
+  var ARROW_W=10;
+  // 把 HSL 转成 #rrggbb（与 gantt.py 的 colorsys.hls_to_rgb 同公式）
+  function hslToHex(h,s,l){
+    var c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs((h/60)%2-1)), m=l-c/2, r=0,g=0,b=0;
+    if(h<60){r=c;g=x;} else if(h<120){r=x;g=c;} else if(h<180){g=c;b=x;}
+    else if(h<240){g=x;b=c;} else if(h<300){r=x;b=c;} else {r=c;b=x;}
+    return "#"+[r,g,b].map(function(v){
+      var q=Math.floor((v+m)*255+0.5);
+      return ("0"+Math.min(255,q).toString(16)).slice(-2);
+    }).join("");
+  }
+  function depColorAt(n){
+    if(n<DEP_COLORS.length) return DEP_COLORS[n];
+    var h=(n*137.508+11)%360;
+    // 只允许 [0,70) 暖色与 (190,360) 冷色，避开黄绿/绿/青绿；奇偶交替保持暖冷花哨
+    if(h>=70 && h<=190) h=(n%2===0) ? (h-70)/120*70 : 190+(h-70)/120*170;
+    return hslToHex(h,.88,.55);
+  }
+  // 全局唯一分配：按(任务索引升序, 该任务 deps 排序后序号升序)给每一对依赖依次发一个没用过的颜色
+  // 同一颜色只会出现在一对箭头上（本任务前端 + 被依赖任务末端），其他任务再加依赖不会复用
+  var DEP_COLOR_MAP={};
+  function buildDepColorMap(){
+    DEP_COLOR_MAP={};
+    var used={}, n=0;
+    tasks.forEach(function(t,i){
+      normalizeDeps(t).forEach(function(j,k){
+        if(j===i) return;
+        var c;
+        do { c=depColorAt(n++); } while(used[c]);
+        used[c]=true;
+        DEP_COLOR_MAP[i+":"+k]=c;
+      });
+    });
+  }
+  function depColor(owner,k){ return DEP_COLOR_MAP[owner+":"+k] || DEP_COLORS[0]; }
+  // 因为依赖而锁定：任一被依赖的任务状态不是 ✔ 就阻塞
+  function depBlocking(t){
+    var d=normalizeDeps(t);
+    for(var i=0;i<d.length;i++){
+      var x=tasks[d[i]];
+      if(x && normalizeStatus(x.status)!=="done") return true;
+    }
+    return false;
+  }
+  function isLockLocked(t){ return !!t.locked || normalizeStatus(t.status)==="done"; }
+  function lockSvg(locked){
+    var beam = locked ? "M5.5 7 V5 a2.5 2.5 0 0 1 5 0 V7" : "M5.5 7 V5 a2.5 2.5 0 0 1 5 0";
+    return '<svg class="lock-icon '+(locked?"locked":"unlocked")+'" viewBox="0 0 16 16" aria-hidden="true">'
+         + '<rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="'+beam+'"/></svg>';
+  }
+  // 依赖阻塞下状态圆圈强制显示灰色、不可切换；去掉依赖或所选依赖任务全部切成 ✔ 后自动恢复原状态
+  // 纯显示层计算，不改写 t.status（解锁/点锁都不解除该约束）
+  function shownStatus(t){ return depBlocking(t) ? "gray" : normalizeStatus(t.status); }
+  function canSwitchStatus(t){ return !depBlocking(t); }
+
   // ===== 状态格：单击切换 灰→绿→✔→灰 / 上下拖动重排任务 =====
   function normalizeStatus(s){ return (s==="green"||s==="done") ? s : "gray"; }
   function nextStatus(s){ return s==="gray" ? "green" : (s==="green" ? "done" : "gray"); }
@@ -473,6 +585,7 @@
   }
   function toggleStatus(idx){
     var t=tasks[idx]; if(!t) return;
+    if(!canSwitchStatus(t)){ selectedTask=idx; render(); return; }  // 依赖阻塞：状态不可切换
     var next=nextStatus(normalizeStatus(t.status));
     if(next==="done") t.lateStop=freezeRedEnd(t);   // 冻结红段，之后不再随当天日期移动
     t.status=next;                                  // 退出完成态时 lateStop 交给 renderRows 按 100% 规则重算
@@ -493,6 +606,7 @@
       return i;
     }
     deps = deps.map(function(d){ return {from:remap(d.from), to:remap(d.to)}; });
+    tasks.forEach(function(x){ x.deps=normalizeDeps(x).map(remap); });  // 任务级依赖索引同步重映射
     selectedTask = ins;
     render();
   }
@@ -562,10 +676,10 @@
 
   function renderLeftHead(){
     var h=$("leftHead"); h.innerHTML="";
-    var spec=[[40,"",""],[64,"任务状态",""],[NAME_W,"任务名称",""]];
-    spec.forEach(function(s){
+    var spec=[[NUM_W,"序号",""],[64,"任务状态",""],[NAME_W,"任务名称",""],[LOCK_W,"锁定",""]];
+    spec.forEach(function(s,ci){
       var d=document.createElement("div");
-      d.className="lh"; d.style.width=s[0]+"px"; d.textContent=s[1];
+      d.className="lh"+(ci===2?" name-col":""); d.style.width=s[0]+"px"; d.textContent=s[1];
       h.appendChild(d);
     });
   }
@@ -577,40 +691,28 @@
       row.className="lrow";
       row.style.height = rowHeights[idx]+"px";
       row.onclick=function(){ selectedTask=idx; render(); };
-      var spec=[[40],[64],[NAME_W]];
+      var spec=[[NUM_W],[64],[NAME_W],[LOCK_W]];
       spec.forEach(function(s,ci){
         var c=document.createElement("div");
-        c.className="lc"+(ci===2?" name":"")+(ci===0?" del-cell":"");
+        c.className="lc"+(ci===2?" name":"")+(ci===0?" rowno-cell":"")+(ci===3?" lock-cell":"");
         c.style.width=s[0]+"px";
         if(ci===0){
           (function(idx){
-            var del=document.createElement("span");
-            del.className="del-btn"; del.textContent="−";
-            del.title="点击删除该行任务";
-            c.onclick=function(e){
-              e.stopPropagation();
-              var removed=tasks[idx], removedName=removed.name;
-              askConfirm(removedName, function(){
-                var depsCopy=deps.map(function(x){return {from:x.from,to:x.to};});
-                var depsKept=deps.filter(function(x){return x.from!==idx && x.to!==idx;}).map(function(x){
-                  return {from:x.from>idx?x.from-1:x.from, to:x.to>idx?x.to-1:x.to};
-                });
-                undoState={index:idx, task:removed, deps:depsCopy};
-                tasks.splice(idx,1);
-                deps=depsKept;
-                selectedTask=clamp(selectedTask,0,tasks.length-1);
-                render();
-                showUndoToast(removedName);
-              });
-            };
-            c.appendChild(del);
+            var rn=document.createElement("span"); rn.className="rownum"; rn.textContent=""+(idx+1);
+            c.appendChild(rn);
+            c.onclick=function(e){ e.stopPropagation(); openNumMenu(idx); };
           })(idx);
         } else if(ci===1){
           (function(idx){
             c.classList.add("status-cell");
-            var st=normalizeStatus(tasks[idx].status);
+            var st=shownStatus(tasks[idx]);
             var dot=document.createElement("div"); dot.className="dot"+(st==="green"?" green":(st==="done"?" done":""));
 <!--            dot.title="单击切换 灰→绿→✔→灰；按住上下拖动可调整任务顺序";-->
+            // 仅当该任务有依赖时，悬停状态格列出依赖任务的序号
+            var dl=normalizeDeps(tasks[idx]);
+            if(dl.length){
+              c.title="依赖任务"+(dl[0]+1)+dl.slice(1).map(function(i){return "，任务"+(i+1);}).join("");
+            }
             c.onmousedown=function(e){
               if(e.button!==0) return;
               rowDrag={idx:idx, startY:e.clientY, moved:false, to:undefined};
@@ -657,6 +759,14 @@
             };
             c.appendChild(ta);
           })(idx);
+        } else if(ci===3){
+          (function(idx){
+            var t=tasks[idx], done=normalizeStatus(t.status)==="done";
+            var locked=isLockLocked(t);
+            if(done) c.classList.add("disabled");
+            c.innerHTML=lockSvg(locked);
+            c.onclick=function(e){ e.stopPropagation(); if(!done) toggleLock(idx); };
+          })(idx);
         }
         row.appendChild(c);
       });
@@ -670,7 +780,7 @@
     var p=document.createElement("span"); p.className="add-btn"; p.textContent="+"; p.title="增加任务";
     cell.onclick=function(){
       var lastCol=Math.max(0,totalCols()-1);
-      tasks.push({name:"新任务"+tasks.length, start:0, end:lastCol, progress:0.1, status:"gray"});
+      tasks.push({name:"新任务"+tasks.length, start:0, end:lastCol, progress:0.1, status:"gray", locked:false, deps:[]});
       selectedTask=tasks.length-1; render();
     };
     cell.appendChild(p); foot.appendChild(cell);
@@ -783,23 +893,125 @@
     m.style.left = Math.max(4, Math.min(r.left, window.innerWidth-m.offsetWidth-8))+"px";
     m.style.top  = Math.max(4, Math.min(r.bottom, window.innerHeight-m.offsetHeight-8))+"px";
   }
-  // 点在菜单外任意处即关闭并恢复单元格颜色（捕获阶段，早于日期格的 click 打开新菜单）
+  // ===== 序号列菜单：删除 / 依赖 =====
+  function closeNumMenu(){ var m=$("numMenu"); if(m) m.remove(); }
+  // 删除逻辑：保留确认弹窗与 15 秒撤销
+  function deleteTask(idx){
+    var removed=tasks[idx]; if(!removed) return;
+    var removedName=removed.name;
+    askConfirm(removedName, function(){
+      var depsCopy=deps.map(function(x){return {from:x.from,to:x.to};});
+      var depsKept=deps.filter(function(x){return x.from!==idx && x.to!==idx;}).map(function(x){
+        return {from:x.from>idx?x.from-1:x.from, to:x.to>idx?x.to-1:x.to};
+      });
+      // 先按删除前的长度做索引重映射，避免 splice 后校验边界把高位索引误丢
+      var preLen=tasks.length;
+      var remapped=tasks.map(function(x,k){
+        var d=validDeps(x.deps,preLen);
+        return k===idx ? d : d.filter(function(i){return i!==idx;}).map(function(i){return i>idx?i-1:i;});
+      });
+      undoState={index:idx, task:removed, deps:depsCopy, removedDeps:remapped[idx]};
+      tasks.splice(idx,1);
+      deps=depsKept;
+      tasks.forEach(function(x,k){ x.deps=remapped[k<idx?k:k+1]; });
+      selectedTask=clamp(selectedTask,0,tasks.length-1);
+      render();
+      showUndoToast(removedName);
+    });
+  }
+  // ===== 序号列菜单：删除 / 依赖，悬停依赖展开任务多选列表 =====
+  function openNumMenu(idx, showSub){
+    closeNumMenu();
+    var cell=document.querySelectorAll("#leftRows .lc.rowno-cell")[idx];
+    if(!cell) return;
+    var t=tasks[idx], done=normalizeStatus(t.status)==="done";
+    var m=document.createElement("div"); m.className="lock-menu num-menu"; m.id="numMenu";
+    var bDel=document.createElement("button"); bDel.textContent="删除";
+    bDel.onclick=function(e){ e.stopPropagation(); closeNumMenu(); deleteTask(idx); };
+    var bDep=document.createElement("div"); bDep.className="lm-dep"; bDep.textContent="依赖";
+    var sub=null;
+    function openSub(){
+      if(sub) return;
+      sub=document.createElement("div"); sub.className="lm-sub";
+      var chosen=normalizeDeps(t);
+      for(var j=0;j<tasks.length;j++){
+        if(j===idx) continue;                       // 不能依赖自己
+        (function(j){
+          var lab=document.createElement("label");
+          var cb=document.createElement("input"); cb.type="checkbox";
+          cb.checked=chosen.indexOf(j)>=0;
+          cb.disabled=done;
+          cb.onchange=function(e){ e.stopPropagation(); toggleDep(idx,j); };
+          var nm=document.createElement("span");
+          nm.textContent=(j+1)+". "+(tasks[j].name||"未命名");
+          lab.appendChild(cb); lab.appendChild(nm);
+          sub.appendChild(lab);
+        })(j);
+      }
+      if(!sub.querySelectorAll("label").length){
+        var emp=document.createElement("div"); emp.className="lm-empty"; emp.textContent="暂无其他任务";
+        sub.appendChild(emp);
+      }
+      bDep.appendChild(sub);
+      var br=bDep.getBoundingClientRect();
+      if(br.right+180>window.innerWidth){ sub.style.left="auto"; sub.style.right="100%"; }
+    }
+    bDep.onmouseenter=openSub;
+    bDep.onclick=function(e){ e.stopPropagation(); openSub(); };
+    if(done) bDep.classList.add("lm-off");
+    m.appendChild(bDel); m.appendChild(bDep);
+    document.body.appendChild(m);
+    var r=cell.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(r.left, window.innerWidth-m.offsetWidth-8))+"px";
+    m.style.top  = Math.max(4, Math.min(r.bottom, window.innerHeight-m.offsetHeight-8))+"px";
+    if(showSub && !done) openSub();
+  }
+  // 勾选/取消一个依赖任务：重绘让锁色立即响应，再按原位置重开菜单保持展开，便于多选
+  function toggleDep(idx, depIdx){
+    var t=tasks[idx]; if(!t) return;
+    if(normalizeStatus(t.status)==="done") return;
+    var d=normalizeDeps(t), p=d.indexOf(depIdx);
+    if(p>=0) d.splice(p,1); else d.push(depIdx);
+    d.sort(function(a,b){return a-b;});
+    t.deps=d;
+    render();
+    openNumMenu(idx,true);
+  }
+  // ===== 锁定列：单击切换锁定/解锁，不弹菜单 =====
+  function toggleLock(idx){
+    var t=tasks[idx]; if(!t) return;
+    if(normalizeStatus(t.status)==="done") return;   // ✔ 态：不可点、不可变
+    // 绿锁→解锁(灰态下编辑计划灰条是允许的)；灰锁→手动锁定。不清 deps：
+    // 依赖约束独立，只锁绿条与状态切换，必须去掉依赖或依赖任务全变 ✔ 才解除
+    if(isLockLocked(t)) t.locked=false;
+    else t.locked=true;
+    render();
+  }
+  // 点在菜单外任意处即关闭（捕获阶段，早于日期格/序号格的 click 打开新菜单）
   document.addEventListener("mousedown", function(e){
     var m=$("dateMenu");
-    if(!m){ clearDateHighlight(); return; }
-    var t=e.target;
-    while(t && t!==m) t=t.parentNode;
-    if(t!==m) closeDateMenu();
+    if(m){
+      var t=e.target; while(t && t!==m) t=t.parentNode;
+      if(t!==m) closeDateMenu();
+    } else clearDateHighlight();
+    var nm=$("numMenu");
+    if(nm){
+      var z=e.target; while(z && z!==nm) z=z.parentNode;
+      if(z!==nm) closeNumMenu();
+    }
   }, true);
 
   function renderAxis(){
     var ml=$("monthLine"); ml.innerHTML="";
-    // 月份行：按 timeline 连续日期分组（含开始日期那格），末尾 +号格留一个空占位
+    // 月份行：按「前置 5 天 + timeline」连续日期分组，末尾 +号格留一个空占位
     if(projectStart){
+      var axisDates=[], q;
+      for(q=0;q<PRE_DAYS;q++) axisDates.push(preDateAt(q));
+      for(q=0;q<timeline.length;q++) axisDates.push(timeline[q]);
       var byMonth=[], i=0;
-      while(i<timeline.length){
-        var d=timeline[i], key=d.getFullYear()+"-"+d.getMonth(), j=i+1;
-        while(j<timeline.length){ var x=timeline[j]; if(x.getFullYear()+"-"+x.getMonth()!==key) break; j++; }
+      while(i<axisDates.length){
+        var d=axisDates[i], key=d.getFullYear()+"-"+d.getMonth(), j=i+1;
+        while(j<axisDates.length){ var x=axisDates[j]; if(x.getFullYear()+"-"+x.getMonth()!==key) break; j++; }
         byMonth.push({start:i,end:j,label:d.getFullYear()+"-"+pad(d.getMonth()+1)}); i=j;
       }
       byMonth.forEach(function(g){
@@ -812,6 +1024,16 @@
     }
 
     var dl=$("dayLine"); dl.innerHTML="";
+    // 起始日期之前的 5 个只读回看列：让滑块可以从起始日期往左滑 5 天
+    if(projectStart){
+      for(var pi=0;pi<PRE_DAYS;pi++){
+        var pd=preDateAt(pi);
+        var pc=document.createElement("div"); pc.className="day pre-day";
+        pc.textContent=""+pd.getDate();
+        pc.title=isoDay(pd)+"（项目开始日期前 "+(PRE_DAYS-pi)+" 天，仅可查看）";
+        dl.appendChild(pc);
+      }
+    }
     // 第 1 格：项目开始日期（绿色，始终不变）
     var startCell=document.createElement("div");
     startCell.className="day start-cell";
@@ -869,8 +1091,9 @@
   function maxDateCol(){ return timeline.length-1; }   // 最后一个日期格（不含末尾 + 号列）
   function barCols(t){ return Array.isArray(t.bars) ? t.bars : []; }    // 灰色计划条
   function gBarCols(t){ return Array.isArray(t.gbars) ? t.gbars : []; }  // 绿色实际进度条
-  // 状态圆圈决定哪一层可编辑：绿 → gbars 可编辑、bars 只读；灰 → bars 可编辑、gbars 只读(深灰)
-  function activeBarKey(t){ return t.status==="green" ? "gbars" : (t.status==="gray" ? "bars" : null); }
+  // 显示状态圆圈决定哪一层可编辑：绿 → gbars 可编辑、bars 只读；灰 → bars 可编辑、gbars 只读(深灰)
+  // 依赖阻塞时 shownStatus 强制灰，因此只能编辑计划灰条，绿条(实际进度)被依赖限制住
+  function activeBarKey(t){ var s=shownStatus(t); return s==="green" ? "gbars" : (s==="gray" ? "bars" : null); }
   function cleanBarCols(arr,last){
     return (Array.isArray(arr)?arr:[]).filter(function(c){ return Number.isInteger(c) && c>=0 && c<=last; }).slice();
   }
@@ -913,8 +1136,11 @@
     var t=tasks[idx]; if(!t) return;
     var last=maxDateCol();
     if(col<0 || col>last) return;
+    if(isLockLocked(t)){ selectedTask=idx; render(); return; }   // 锁绿色(或✔态)：该行进度条只读
     var key=activeBarKey(t);
     if(!key){ selectedTask=idx; render(); return; }   // ✔ 完成态：该行所有进度条只读
+    // 依赖的核心约束：绿条(实际进度)不可编辑；灰条(计划)不受影响
+    if(key==="gbars" && depBlocking(t)){ selectedTask=idx; render(); return; }
     var allowed=cleanBarCols(barCols(t),last);
     // 绿色实际条只能出现在灰色计划条上：点计划范围外的列不生成绿条
     if(key==="gbars" && allowed.indexOf(col)<0){ selectedTask=idx; render(); return; }
@@ -935,17 +1161,18 @@
   }
 
   function renderRows(){
+    buildDepColorMap();   // 每次渲染按当前 tasks/deps 重建全局唯一配色表
     var wrap=$("rowsWrap"); wrap.innerHTML="";
     tasks.forEach(function(t,idx){
       var row=document.createElement("div");
       row.className="trow";
-      row.style.width=(totalCols()*COL)+"px";
+      row.style.width=((totalCols()+PRE_DAYS)*COL)+"px";
       row.style.height=rowHeights[idx]+"px";
       var mid=(rowHeights[idx]-16)/2;
       var bg=document.createElement("div"); bg.className="day-bg";
-      for(var i=0;i<totalCols();i++){
+      for(var i=0;i<totalCols()+PRE_DAYS;i++){
         var gi=document.createElement("i");
-        if(isSundayCol(i)) gi.className="sunday";
+        if(isSundayAxisCol(i)) gi.className="sunday";
         bg.appendChild(gi);
       }
       row.appendChild(bg);
@@ -976,25 +1203,55 @@
       function drawSeg(s,e,cls){
         var bar=document.createElement("div");
         bar.className=cls;
-        bar.style.left=(s*COL)+"px";
+        bar.style.left=((s+PRE_DAYS)*COL)+"px";   // 列索引 → 内容坐标：先跳过前置回看列
         bar.style.width=((e-s+1)*COL)+"px";
         bar.style.top=mid+"px";
         row.appendChild(bar);
       }
       barSegments(planned).forEach(function(g){ drawSeg(g.start,g.end,"bar-planned"); });
-      var locked=(t.status==="gray");   // 只有归档灰态转深灰；✔ 完成态保持绿色实际条
+      var locked=(shownStatus(t)==="gray");   // 灰态(含依赖阻塞)下实际条转深灰锁定色；✔ 完成态保持绿色
       var segs=barSegments(actual);
       var join=redOn && segs.some(function(g){ return g.end===redStart-1; });  // 绿段与红段紧贴
       segs.forEach(function(g){
         drawSeg(g.start,g.end,"bar-actual"+(locked?" locked":"")+((redOn&&g.end===redStart-1)?" flat-right":""));
       });
       if(redOn) drawSeg(redStart,redEnd,"bar-late"+(join?" flat-left":""));
+      // ===== 依赖箭头：本任务在灰条最前面画向右箭头(每个依赖一个)，被依赖任务在灰条末端画同色向右箭头 =====
+      var endX=(maxPlanned+1+PRE_DAYS)*COL;
+      function drawArrow(x,color,dir){
+        var a=document.createElement("div");
+        a.className="dep-arrow "+dir;
+        a.style.left=x+"px"; a.style.top=mid+"px"; a.style.background=color;
+        row.appendChild(a);
+      }
+      if(maxPlanned>=0){
+        // 本任务：整组紧贴灰条前端左侧，按依赖顺序依次往右(后放)，最后一个右边缘正好对齐灰条第一格
+        var depAll=normalizeDeps(t);
+        var depValid=depAll.filter(function(j){ return j!==idx; });
+        var startX=(Math.min.apply(null,planned)+PRE_DAYS)*COL;
+        var frontBase=startX-depValid.length*ARROW_W;
+        var ln=0;
+        depAll.forEach(function(j,k){
+          if(j===idx) return;
+          drawArrow(frontBase+ln*ARROW_W, depColor(idx,k), "right");
+          ln++;
+        });
+        // 被依赖任务：仍在灰条末端之后依次后放，同色向右
+        var rn=0;
+        tasks.forEach(function(o,i){
+          if(i===idx) return;
+          var k=normalizeDeps(o).indexOf(idx);
+          if(k<0) return;
+          drawArrow(endX+rn*ARROW_W, depColor(i,k), "right");
+          rn++;
+        });
+      }
       // 百分数：分子只算计划范围内绿色格（断格与自动延期红格都不计）
       // 有自动延期红段时锚定红段末端，否则落在绿色实际条最后一格
       var endCol= redOn ? redEnd : (actual.length ? Math.max.apply(null,actual) : -1);
       if(endCol>=0 && planned.length){
         var pct=document.createElement("div"); pct.className="bar-pct";
-        pct.style.left=(endCol*COL+COL/2)+"px";
+        pct.style.left=((endCol+PRE_DAYS)*COL+COL/2)+"px";
         pct.style.width=COL+"px";
         pct.style.top=mid+"px";
         pct.textContent=pctVal.toFixed(1)+"%";
@@ -1002,7 +1259,7 @@
       }
 
       row.onclick=function(e){
-        var col=Math.floor((e.clientX-row.getBoundingClientRect().left)/COL);
+        var col=Math.floor((e.clientX-row.getBoundingClientRect().left)/COL)-PRE_DAYS;  // 内容列 → timeline 索引
         // 自动延期红段是纯日期驱动的只读层：落在红段区域的点击不编辑任何一层，
         // 否则灰态会补长计划条把红段挤掉、绿态会补齐绿格达 100% 而意外冻结红段
         if(redOn && col>=redStart && col<=redEnd){ selectedTask=idx; render(); return; }
@@ -1025,9 +1282,9 @@
   function applyNameWidth(){
     var leftW = FIXED_W + NAME_W;
     var lp = $("leftPanel"); if(lp) lp.style.width = leftW+"px";
-    var rz = $("colResizer"); if(rz) rz.style.left = leftW+"px";
+    var rz = $("colResizer"); if(rz) rz.style.left = (leftW - LOCK_W)+"px";  // 任务名列右边界，不是左表最右
     Array.prototype.forEach.call(
-      document.querySelectorAll("#leftHead .lh:last-child, #leftRows .lc.name"),
+      document.querySelectorAll("#leftHead .lh.name-col, #leftRows .lc.name"),
       function(el){ el.style.width = NAME_W+"px"; }
     );
   }
@@ -1174,7 +1431,7 @@
       segments: segments.map(function(s){ return {unit:s.unit, count:s.count}; }),
       tasks: tasks.map(function(t){
         return {code:t.code, name:t.name, start:t.start, end:t.end, progress:t.progress,
-                status:normalizeStatus(t.status), bars:barCols(t),
+                status:normalizeStatus(t.status), locked:!!t.locked, deps:normalizeDeps(t), bars:barCols(t),
                 gbars:gBarCols(t).filter(function(c){ return barCols(t).indexOf(c)>=0; }),
                 lateStop:t.lateStop||null};
       }),
@@ -1202,9 +1459,12 @@
       var b=validCols(t.bars);
       return {code:t.code||"", name:t.name||"", start:+t.start||0, end:(+t.end||0),
               progress:(typeof t.progress==="number"?t.progress:0), status:normalizeStatus(t.status),
+              locked:!!t.locked, deps:[],
               bars:b, gbars:validCols(t.gbars).filter(function(c){return b.indexOf(c)>=0;}),
               lateStop:(typeof t.lateStop==="string" && /^\d{4}-\d{2}-\d{2}$/.test(t.lateStop))?t.lateStop:null};
     }) : [];
+    var rawTasks = Array.isArray(s.tasks) ? s.tasks : [];
+    tasks.forEach(function(x,i){ x.deps=validDeps(rawTasks[i] && rawTasks[i].deps, tasks.length).filter(function(j){return j!==i;}); });
     deps = Array.isArray(s.deps) ? s.deps.map(function(x){return {from:x.from,to:x.to};}) : [];
     selectedTask = clamp(+s.selectedTask||0, 0, Math.max(0,tasks.length-1));
     if(typeof s.NAME_W==="number") NAME_W=s.NAME_W;
@@ -1236,6 +1496,7 @@
   // 当前可视区放在请求头，只用于裁切 SVG，不污染 gantt.json 内容
   function currentView(){
     var sa=$("scrollArea");
+    // SVG 预览同样含前置回看列，scrollLeft 直接对应，无需换算
     return {scrollLeft:sa?sa.scrollLeft:0, viewWidth:sa?sa.clientWidth:0};
   }
   // 兜底：若服务端那次生成 svg 失败，按同一份 json 补写一次，保证两个文件始终同步
@@ -1270,7 +1531,10 @@
     writeFile().catch(function(e){ console.warn("更新到文件失败："+e.message); });
   }
   $("updateBtn").addEventListener("click", updateToFile);
+  var scrollInit=false;
   function render(){
+    var sa0=$("scrollArea"), keepScroll=sa0?sa0.scrollLeft:0;  // 重绘会毁掉 DOM，滚动位置需先存后恢复
+    closeNumMenu();           // 重绘会毁掉左侧单元格，菜单一并收起（toggleDep 会自行重开）
     fitNameWidth();
     computeRowHeights();
     renderLeftHead();
@@ -1282,6 +1546,30 @@
     measureRowHeights();   // 列宽已确定，按真实换行校准行高
     applyRowHeights();
     syncHBar();
+    // 首次渲染把滑块停在「起始日期格」：此后可往左滑 5 天看起始日之前的回看列，往右看后续日期
+    // 之后每次重绘恢复原滚动位置，避免 applyState/render 重建 DOM 后跳回最左
+    var sa=$("scrollArea");
+    if(sa){
+      if(!scrollInit){
+        scrollInit=true;
+        sa.scrollLeft=PRE_W;
+        // 首次渲染时内容可能还没撑开（scrollWidth < clientWidth），scrollLeft 会被钳到 0；
+        // 轮询等到内容可滚动再落位；用户若已自行滚动则不再纠正
+        if(sa.scrollLeft!==PRE_W){
+          var tries=0;
+          (function retry(){
+            var s=$("scrollArea");
+            if(!s || s.scrollLeft!==0) return;         // 0 = 尚未落位；非 0 说明用户已滚动
+            if(s.scrollWidth-s.clientWidth>=PRE_W){
+              s.scrollLeft=PRE_W; syncHBar(); positionTodayFloat();
+            }
+            else if(++tries<30) setTimeout(retry,30);
+          })();
+        }
+      }
+      else sa.scrollLeft=keepScroll;   // 之后每次重绘恢复原位置，避免跳回最左
+      syncHBar();
+    }
     positionTodayFloat(); // 放到最后：此时左列宽度已确定，axis 屏幕位置准确
   }
   bindResizer();

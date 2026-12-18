@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-18T01:04:01.437Z",
+  "savedAt": "2026-12-18T09:06:30.023Z",
   "projectStart": "2026-12-18",
   "endDate": "2027-02-01",
   "segments": [
@@ -17,6 +17,8 @@
       "end": 3,
       "progress": 0.1,
       "status": "green",
+      "locked": false,
+      "deps": [],
       "bars": [
         1,
         2
@@ -33,6 +35,8 @@
       "end": 3,
       "progress": 0.1,
       "status": "green",
+      "locked": false,
+      "deps": [],
       "bars": [
         1,
         2
@@ -49,6 +53,8 @@
       "end": 3,
       "progress": 0.1,
       "status": "done",
+      "locked": false,
+      "deps": [],
       "bars": [
         1,
         2
@@ -65,6 +71,11 @@
       "end": 3,
       "progress": 0.1,
       "status": "gray",
+      "locked": false,
+      "deps": [
+        0,
+        2
+      ],
       "bars": [
         1,
         2
@@ -73,9 +84,31 @@
         1
       ],
       "lateStop": null
+    },
+    {
+      "code": "",
+      "name": "新任务4",
+      "start": 0,
+      "end": 65,
+      "progress": 0.1,
+      "status": "gray",
+      "locked": false,
+      "deps": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "bars": [
+        3,
+        4,
+        5
+      ],
+      "gbars": [],
+      "lateStop": null
     }
   ],
-  "selectedTask": 1,
+  "selectedTask": 3,
   "NAME_W": 150,
   "autoNameWidth": true,
   "deps": []
