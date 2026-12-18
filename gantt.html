@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<title>项目进度</title>
+<style>
+  :root{
+    --grid:#d9d9d9;
+    --head:#f2f2f2;
+    --head2:#f7f7f7;
+    --ink:#333;
+    --muted:#888;
+    --green:#57c785;
+    --green-deep:#0a4d24;
+    --gray-bar:#b9b9b9;
+    --blue:#4a90e2;
+    --hl:#dceaf7;
+    --sunday:#ecf2f9;   /* 周日列：柔和浅蓝，仅作用于任务行区 */
+    --col:34px;
+    --row:36px;
+    --foot:18px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Microsoft YaHei",Arial,sans-serif;color:var(--ink);background:#fff}
+  .head-row{display:flex;align-items:center;justify-content:space-between;margin:18px 24px 6px;max-width:1280px}
+  .head-row h1{font-size:18px;font-weight:600;margin:0}
+  /* 表格右上角「更新到文件」：常驻绿色、随时可点，每次点击都写 gantt.json + gantt.svg */
+  .update-btn{padding:6px 14px;border:1px solid var(--green);border-radius:4px;background:var(--green);color:#fff;
+              font-family:inherit;font-size:12px;cursor:pointer}
+  .update-btn:hover{background:#4ab877;border-color:#4ab877}
+  /* 按下反馈：比 hover 再深一档，JS 短暂保留 .pressed 保证快速点击也看得见 */
+  .update-btn:active,.update-btn.pressed{background:#2f9a61;border-color:#2f9a61;
+              box-shadow:inset 0 2px 4px rgba(0,0,0,.18)}
+  .tip{margin:0 24px 14px;font-size:12px;color:#777;line-height:1.7}
+  .gantt{display:flex;position:relative;margin:0 24px 30px;border:1px solid var(--grid);width:calc(100% - 48px);max-width:1280px;min-width:820px}
+  .left{width:400px;flex:none;border-right:1px solid var(--grid);background:#fff}
+  .right-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+  .scroll-area{flex:1 1 auto;min-width:0;overflow:hidden;scrollbar-width:none}
+  .scroll-area::-webkit-scrollbar{width:0;height:0;display:none}
+  .hbar{height:var(--foot);flex:none;display:flex;align-items:center;border-top:1px solid var(--grid);background:#f1f1f1}
+  .hbar-arrow{width:16px;height:100%;flex:none;border:none;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;color:#555}
+  .hbar-arrow:hover{background:#e0e0e0}
+  .hbar-track{position:relative;flex:1 1 auto;height:100%;cursor:pointer}
+  .hbar-thumb{position:absolute;top:3px;height:11px;background:#bdbdbd;border-radius:6px;cursor:grab;min-width:24px}
+  .hbar-thumb:active{cursor:grabbing;background:#a5a5a5}
+  .col-resizer{position:absolute;top:0;bottom:0;width:8px;margin-left:-4px;cursor:col-resize;z-index:20}
+  .col-resizer:hover{background:rgba(74,144,226,.18)}
+  .left-head{height:56px;display:flex;border-bottom:1px solid var(--grid);background:var(--head)}
+  .lh{height:100%;display:flex;align-items:center;justify-content:center;border-right:1px solid var(--grid);font-size:12px;font-weight:600;position:relative}
+  .lh:last-child{border-right:none}
+  .lh-small{font-size:11px;color:var(--muted);font-weight:400}
+  .mini-btns{display:flex;gap:3px;align-items:center;justify-content:center}
+  .mini-btns button{width:17px;height:17px;line-height:14px;padding:0;border:1px solid var(--grid);background:#fff;color:var(--ink);font-size:12px;cursor:pointer;border-radius:2px}
+  .mini-btns button:hover{background:#e9e9e9}
+  .add-btn{width:22px;height:22px;line-height:22px;padding:0;border:none;background:transparent;color:var(--ink);font-size:15px;cursor:pointer;border-radius:0;display:flex;align-items:center;justify-content:center}
+  .del-btn{padding:0;border:none;background:transparent;color:#555;font-size:14px;cursor:pointer}
+  /* 删除格：-号上下左右居中；整格悬停变暖红、-号变暖绿，点整格弹出确认 */
+  .lc.del-cell{cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .lc.del-cell .del-btn{display:flex;align-items:center;justify-content:center;width:100%;height:100%;line-height:1}
+  .lc.del-cell:hover{background:#e06a45}
+  .lc.del-cell:hover .del-btn{color:#d9f08a}
+  /* 新增格：整格悬停变暖绿、+号变白，点整格即新增子任务 */
+  .foot-cell.add-cell{cursor:pointer}
+  .foot-cell.add-cell:hover{background:#79ad4a}
+  .foot-cell.add-cell:hover .add-btn{color:#fff}
+  /* 删除确认弹窗 */
+  .confirm-mask{position:fixed;inset:0;background:rgba(0,0,0,.32);z-index:1000;display:flex;align-items:center;justify-content:center}
+  .confirm-box{width:320px;max-width:calc(100% - 40px);background:#fff;border:1px solid #e0c9b8;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:20px;font-family:inherit;color:var(--ink)}
+  .confirm-title{font-size:15px;font-weight:600;margin-bottom:10px}
+  .confirm-msg{font-size:12px;line-height:1.7;color:#666;margin-bottom:18px}
+  .confirm-btns{display:flex;justify-content:flex-end;gap:10px}
+  .confirm-btn{padding:6px 16px;border-radius:4px;border:1px solid var(--grid);background:#fff;color:var(--ink);font-size:12px;cursor:pointer;font-family:inherit}
+  .confirm-btn:hover{background:#f4f4f4}
+  .confirm-btn.ok{background:#e06a45;border-color:#e06a45;color:#fff}
+  .confirm-btn.ok:hover{background:#d15c39}
+  /* 删除后的撤销提示 */
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:1001;display:flex;align-items:center;gap:16px;background:#333;color:#fff;padding:10px 16px;border-radius:6px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  .toast-undo{border:none;background:transparent;color:#ffd08a;font-size:12px;cursor:pointer;padding:0;font-weight:600}
+  .toast-undo:hover{text-decoration:underline}
+  .name-input{width:100%;min-height:var(--row);padding:9px 4px;border:1px solid transparent;background:transparent;font-family:inherit;font-size:12px;line-height:18px;color:var(--ink);resize:none;overflow:hidden;word-break:break-word}
+  .name-input:focus{outline:none;border-color:#333;background:#fff}
+  /* 编辑中的任务名：整行浮起，编辑框按内容向下扩展并覆盖后续行 */
+  .lrow.editing{position:relative;z-index:30}
+  .lc.name.editing{overflow:visible;background:#fff}
+  .name-input.editing{position:relative;z-index:31;border-color:#333;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+  .foot-cell.center-cell{width:100%;border:none;justify-content:center;align-items:center}
+  .lrow{display:flex;min-height:var(--row);border-bottom:1px solid #e6e6e6;cursor:pointer}
+  .lrow:last-child{border-bottom:none}
+  /* 已移除选中行的浅蓝高亮：selectedTask 仅作内部交互状态，不再有视觉高亮 */
+  .lc{height:100%;display:flex;align-items:center;justify-content:center;border-right:1px solid #ededed;font-size:12px;white-space:nowrap;overflow:hidden}
+  .lc:last-child{border-right:none}
+  .lc.name{justify-content:flex-start;padding:2px 4px 2px 10px;align-items:stretch}
+  .rownum{color:#666;font-size:11px;display:flex;align-items:center;gap:3px}
+  .pencil{color:#aaa;font-size:11px}
+  .dot{width:12px;height:12px;border-radius:50%;background:#bdbdbd;cursor:pointer}
+  .dot.green{background:#3fae5a}
+  /* ✔ 完成态：只显示绿色对勾，不要外圈圆底 */
+  .dot.done{width:16px;height:16px;background:transparent;border-radius:0}
+  .dot.done::after{content:"\2714";display:block;text-align:center;color:#3fae5a;font-size:15px;font-weight:700;line-height:16px}
+  /* 状态格：单击切换灰/绿，按住上下拖动可重排子任务 */
+  #leftRows{position:relative}
+  .lc.status-cell{cursor:grab;user-select:none}
+  .lc.status-cell:active{cursor:grabbing}
+  .lrow.drag-src{opacity:.45}
+  .drop-line{position:absolute;left:0;right:0;height:2px;background:var(--blue);z-index:40;pointer-events:none}
+  .foot-row{height:var(--foot);display:flex;border-top:1px solid var(--grid);align-items:center;justify-content:center}
+  .foot-cell{width:40px;flex:none;display:flex;align-items:center;justify-content:center;border-right:1px solid #ededed}
+  .foot-right{height:var(--foot);border-top:1px solid var(--grid)}
+  .minus-box{display:inline-flex;width:13px;height:13px;border:1px solid #999;align-items:center;justify-content:center;margin-right:6px;font-size:11px;line-height:1;color:#555}
+  .right{flex:none;position:relative;width:max-content}
+  .axis{height:56px;border-bottom:1px solid var(--grid);background:var(--head);position:relative}
+  .month-line{height:28px;display:flex;border-bottom:1px solid var(--grid);background:var(--head)}
+  .day-line{height:28px;display:flex;background:var(--head)}
+  .mon{height:100%;flex:none;border-right:1px solid var(--grid);display:flex;align-items:center;justify-content:center;font-size:12px;position:relative;overflow:hidden;background:var(--head)}
+  .mon:last-child{border-right:none}
+  .mon-label{position:relative;z-index:2;white-space:nowrap;font-size:11px}
+  .day{width:var(--col);flex:none;height:100%;border-right:1px dotted #cfcfcf;display:flex;align-items:center;justify-content:center;font-size:11px;color:#555;cursor:pointer;user-select:none;position:relative;background:var(--head)}
+  .day:last-child{border-right:none}
+  /* 日期格操作菜单：fixed 挂 body，避开 scroll-area 的 overflow:hidden 裁剪 */
+  .date-menu{position:fixed;z-index:1100;min-width:78px;background:#fff;border:1px solid #cfcfcf;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:3px}
+  .date-menu button{display:block;width:100%;padding:6px 12px;border:none;border-radius:3px;background:#fff;color:var(--ink);font-family:inherit;font-size:12px;text-align:center;cursor:pointer}
+  .date-menu button:hover{background:#eaf3fd;color:#2b6cb0}
+  .date-menu button+button{margin-top:2px}
+  /* 单击日期格弹出菜单时，该格临时染成浅蓝；关闭菜单即恢复 */
+  .day.menu-active{background:var(--hl)}
+  .rows-wrap{position:relative}
+  .trow{height:var(--row);border-bottom:1px solid #e6e6e6;position:relative}
+  .trow:last-child{border-bottom:none}
+  .trow .day-bg{position:absolute;left:0;top:0;bottom:0;display:flex;pointer-events:none}
+  .trow .day-bg i{width:var(--col);height:100%;border-right:1px dotted #e2e2e2;display:block}
+  .trow .day-bg i.sunday{background:var(--sunday)}
+  .bar-planned{position:absolute;height:16px;background:var(--gray-bar);border-radius:3px;pointer-events:none}
+  /* 实际进度条：覆盖在灰色计划条之上；状态为灰时转为深灰且只读 */
+  .bar-actual{position:absolute;height:16px;background:var(--green);border-radius:3px;pointer-events:none;z-index:2}
+  .bar-actual.locked{background:#7f7f7f}
+  .bar-actual.flat-right{border-radius:3px 0 0 3px}      /* 与右侧自动延期段相接，去掉右圆角 */
+  /* 自动延期段：随当日虚线生成；百分数达到 100% 后冻结在那天，不随日期增长 */
+  .bar-late{position:absolute;height:16px;background:#e04343;border-radius:3px;pointer-events:none;z-index:2}
+  .bar-late.flat-left{border-radius:0 3px 3px 0}
+  /* 实际进度条最后一格上的百分数（绿色格数 / 灰色格数） */
+  .bar-pct{position:absolute;height:16px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;white-space:nowrap;pointer-events:none;z-index:3;transform:translateX(-50%)}
+  .today-line,.end-line{position:absolute;top:0;bottom:0;border-left:1px dashed var(--blue);pointer-events:none;z-index:6;opacity:.85}
+  .today-badge,.end-badge{position:absolute;top:30px;transform:translateX(-50%);font-size:10px;color:var(--blue);background:#fff;padding:0 2px;z-index:30;pointer-events:none}
+  .today-dot,.end-dot{position:absolute;top:23px;width:7px;height:7px;border-radius:50%;transform:translateX(-50%);z-index:30;pointer-events:none}
+  .today-dot{background:var(--blue)}
+  /* 截止日期用空心圆点与 today 的实心圆点区分；气泡红底白字显示截止日期(如 1/23) */
+  .end-dot{background:#fff;border:1.5px solid var(--blue)}
+  .end-badge{font-weight:600;background:#e04343;color:#fff;padding:1px 4px;border-radius:2px;white-space:nowrap}
+  /* 当天标记浮层：挂在 gantt 上（scroll-area 之外），不受横向滚动裁剪，气泡可居中溢出 */
+  .today-float{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:visible}
+  /* 项目开始日期格：始终绿色 */
+  .start-cell{background:#3fae5a;color:#fff;font-weight:600;cursor:pointer;position:relative}
+  .start-cell input[type=date]{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;border:none;padding:0}
+  /* 追加时间 + 号格 */
+  .plus-cell{cursor:pointer;color:#2c7a42;font-weight:700;font-size:16px}
+  .plus-cell:hover{background:#e8f5ec}
+  /* 追加时长选择弹框 */
+  .dur-mask{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:1002;display:flex;align-items:center;justify-content:center}
+  .dur-box{background:#fff;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:18px;min-width:240px;font-family:inherit}
+  .dur-title{font-size:14px;font-weight:600;margin-bottom:12px;color:#333}
+  .dur-list{display:flex;flex-direction:column;gap:8px}
+  .dur-item{padding:9px 14px;border:1px solid #ddd;border-radius:5px;background:#fff;cursor:pointer;font-size:13px;color:#333;text-align:center}
+  .dur-item:hover{background:#e8f5ec;border-color:#3fae5a;color:#2c7a42}
+  .dur-close{margin-top:12px;width:100%;padding:7px;border:1px solid #ddd;border-radius:5px;background:#fafafa;cursor:pointer;font-size:12px;color:#666}
+</style>
+</head>
+<body>
+<div class="head-row">
+  <h1>项目进度</h1>
+  <button class="update-btn" id="updateBtn" title="单击写入 gantt.json 和 gantt.svg">更新到文件</button>
+</div>
+<div class="gantt" id="gantt">
+  <div class="left" id="leftPanel">
+    <div class="left-head" id="leftHead"></div>
+    <div id="leftRows"></div>
+    <div class="foot-row" id="leftFoot"></div>
+  </div>
+  <div class="col-resizer" id="colResizer" title="拖动调整任务名称列宽"></div>
+  <div class="right-col">
+    <div class="scroll-area" id="scrollArea">
+      <div class="right" id="rightPanel">
+        <div class="axis" id="axis">
+          <div class="month-line" id="monthLine"></div>
+          <div class="day-line" id="dayLine"></div>
+        </div>
+        <div class="rows-wrap" id="rowsWrap"></div>
+      </div>
+    </div>
+    <div class="hbar">
+      <button class="hbar-arrow" id="hbarLeft" title="向左">
+        <svg width="8" height="8" viewBox="0 0 8 8"><path d="M5 1 L2 4 L5 7" fill="none" stroke="#555" stroke-width="1.4"/></svg>
+      </button>
+      <div class="hbar-track" id="hbarTrack"><div class="hbar-thumb" id="hbarThumb"></div></div>
+      <button class="hbar-arrow" id="hbarRight" title="向右">
+        <svg width="8" height="8" viewBox="0 0 8 8"><path d="M3 1 L6 4 L3 7" fill="none" stroke="#555" stroke-width="1.4"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="today-float" id="todayFloat"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var COL = 34, ROW = 36;
+  var NAME_W = 296;                 // 任务名称列宽（右边线可拖动）
+  var FIXED_W = 40 + 64;            // −按钮列 + 任务状态列
+
+  // ---- 时间轴模型 ----
+  // projectStart: 项目开始日期(Date)，未选择时为 null
+  // segments: 每段 [{unit:'day|week|month|year', count:天数}]，从开始日期依次累加
+  // timeline: 由 projectStart + segments 展开出的日期数组(Date)，第一格即项目开始日期
+  var TODAY_DATE = new Date(); TODAY_DATE.setHours(0,0,0,0);
+  var projectStart = new Date(TODAY_DATE.getFullYear(), TODAY_DATE.getMonth(), TODAY_DATE.getDate()); // 默认当天
+  var segments = [];
+  var timeline = [];
+  var endDate = null;   // 项目截止日期(ISO)，对应某个日期格；null = 未设置
+  function isoDay(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function addDays(d,n){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()+n); return x; }
+  function addMonths(d,n){
+    var day=d.getDate(), x=new Date(d.getFullYear(),d.getMonth()+n,1);
+    var last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate();
+    x.setDate(Math.min(day,last)); return x;
+  }
+  function buildTimeline(){
+    timeline=[];
+    if(!projectStart) return;
+    timeline.push(new Date(projectStart.getFullYear(),projectStart.getMonth(),projectStart.getDate()));
+    var cur=new Date(projectStart.getFullYear(),projectStart.getMonth(),projectStart.getDate());
+    segments.forEach(function(seg){
+      var next = seg.unit==="month" ? addMonths(cur,seg.count)
+               : seg.unit==="year"  ? addMonths(cur,seg.count*12)
+               : addDays(cur,seg.count);
+      // 展开该段内的每一天（不含起点当天，避免与已有格重复）
+      var n=Math.round((next-cur)/86400000);
+      for(var i=1;i<=n;i++) timeline.push(addDays(cur,i));
+      cur=next;
+    });
+  }
+  // 周日列判定：timeline[i] 为星期日；起始格(i=0)始终绿色，不参与染色
+  // 因此 + 号追加时间段后新出现的周日列会自动染成柔和浅红，无需额外处理
+  function isSundayCol(i){
+    return i>0 && i<timeline.length && timeline[i].getDay()===0;
+  }
+
+  var tasks = [];   // 默认清空所有子任务
+  var deps = [];
+  var selectedTask = 0;
+  var editingIdx = null;     // 当前处于编辑模式的任务名索引
+  var rowDrag = null;        // 状态格上下拖动重排的临时状态
+
+  function $(id){ return document.getElementById(id); }
+  function dateAt(i){ return timeline[i]; }
+  function pad(n){ return n < 10 ? "0"+n : ""+n; }
+  function fmt(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+  function totalCols(){ return timeline.length + (projectStart ? 1 : 0); } // 日期列 + 追加用的+号列
+  // 当天蓝色虚线的水平位置：
+  // 今天 < 开始日期 → 开始日期格左边线(x=0)；今天 = 开始日期 → 开始格中间(x=COL/2)；每过一天右移一格
+  function todayLineX(){
+    if(!projectStart) return 0;
+    var dayDiff = Math.round((TODAY_DATE - projectStart)/86400000);
+    if(dayDiff < 0) return 0;
+    if(dayDiff === 0) return COL/2;
+    return dayDiff*COL + COL/2;
+  }
+  // 某个 ISO 日期所在日期格在 timeline 中的索引；找不到（已被移出）返回 -1
+  function indexOfDate(iso){
+    if(!iso || !projectStart) return -1;
+    for(var i=0;i<timeline.length;i++) if(isoDay(timeline[i])===iso) return i;
+    return -1;
+  }
+  function endIndex(){ return indexOfDate(endDate); }
+  // 当天蓝色虚线所在的日期格索引（与 todayLineX 同一基准：timeline[i] = projectStart+i 天）
+  function todayIndex(){
+    if(!projectStart) return -1;
+    return Math.round((TODAY_DATE-projectStart)/86400000);
+  }
+  // 截止虚线的水平位置：与 todayLineX 同基准，落在对应日期格正中
+  function endLineX(){
+    var i=endIndex();
+    return i<0 ? null : i*COL + COL/2;
+  }
+  // 截止日期气泡文字：由实际日期格生成，如 1/23
+  function endDateLabel(){
+    var i=endIndex();
+    return i<0 ? "" : fmt(timeline[i]);
+  }
+  // 定位 today / end 的虚线、圆点、气泡。
+  // 两条虚线一旦超出可视日期区域，就钳制在对应的可视边线上（end 贴最右侧边线、today 贴任务名称右侧边线），
+  // 不再被 scroll-area 的 overflow:hidden 直接裁掉消失；圆点/气泡中心始终对齐虚线并一同贴边保持不动。
+  function positionTodayFloat(){
+    var fl=$("todayFloat"), ax=$("axis"), sa=$("scrollArea"), wrap=$("rowsWrap");
+    if(!fl||!ax||!sa||!wrap) return;
+    var flR=fl.getBoundingClientRect(), axR=ax.getBoundingClientRect(), saR=sa.getBoundingClientRect();
+    var leftBase=axR.left-flR.left;                              // 内容左边缘相对浮层左边缘（含滚动位移）
+    var topBase=axR.top-flR.top;                                 // 表头顶部相对浮层顶部
+    var visL=saR.left-flR.left, visR=saR.right-flR.left;         // 可视日期区域（浮层坐标系）
+    var cL=sa.scrollLeft, cR=sa.scrollLeft+sa.clientWidth;        // 可视日期区域（内容坐标系）
+
+    // 把行区虚线钳制到可视边线，返回钳制后相对浮层的屏幕 x（圆点/气泡中心直接用它）
+    function place(cls, contentX){
+      var cx=clamp(contentX,cL,Math.max(cL,cR-1));   // -1：保证虚线 1px 边框不被裁掉
+      var line=wrap.querySelector("."+cls);
+      if(line) line.style.left=cx+"px";
+      // 圆点/气泡中心用同一个钳制后坐标换算，贴边时与虚线严格重合
+      return clamp(leftBase+cx, visL, visR);
+    }
+
+    var dot=fl.querySelector(".today-dot"), badge=fl.querySelector(".today-badge");
+    if(dot&&badge){
+      var x=place("today-line",todayLineX());
+      dot.style.left=x+"px"; dot.style.top=(topBase+23)+"px";
+      badge.style.left=x+"px"; badge.style.top=(topBase+30)+"px";
+    }
+    var edot=fl.querySelector(".end-dot"), ebadge=fl.querySelector(".end-badge");
+    if(edot&&ebadge){
+      var ex=endLineX();
+      if(ex!==null){
+        var y=place("end-line",ex);
+        edot.style.left=y+"px"; edot.style.top=(topBase+23)+"px";
+        ebadge.style.left=y+"px"; ebadge.style.top=(topBase+30)+"px";
+      }
+    }
+  }
+
+  // ---- 删除确认 + 撤销 ----
+  var undoState=null, undoTimer=null;
+  function closeConfirm(){ var m=$("confirmMask"); if(m) m.remove(); }
+  function askConfirm(name, onOk){
+    closeConfirm();
+    var mask=document.createElement("div"); mask.className="confirm-mask"; mask.id="confirmMask";
+    var box=document.createElement("div"); box.className="confirm-box";
+    var title=document.createElement("div"); title.className="confirm-title"; title.textContent="删除任务";
+    var msg=document.createElement("div"); msg.className="confirm-msg";
+    msg.textContent="确定删除「"+name+"」吗？删除后可在底部提示中撤销。";
+    var btns=document.createElement("div"); btns.className="confirm-btns";
+    var cancel=document.createElement("button"); cancel.className="confirm-btn"; cancel.textContent="取消";
+    var ok=document.createElement("button"); ok.className="confirm-btn ok"; ok.textContent="确认删除";
+    cancel.onclick=closeConfirm;
+    mask.onclick=function(e){ if(e.target===mask) closeConfirm(); };
+    ok.onclick=function(){ closeConfirm(); onOk(); };
+    btns.appendChild(cancel); btns.appendChild(ok);
+    box.appendChild(title); box.appendChild(msg); box.appendChild(btns);
+    mask.appendChild(box); document.body.appendChild(mask);
+  }
+  function clearToast(){
+    var t=$("undoToast"); if(t) t.remove();
+    if(undoTimer){ clearTimeout(undoTimer); undoTimer=null; }
+  }
+  function showUndoToast(name){
+    clearToast();
+    var t=document.createElement("div"); t.className="toast"; t.id="undoToast";
+    var label=document.createElement("span"); label.textContent="已删除「"+name+"」";
+    var btn=document.createElement("button"); btn.className="toast-undo"; btn.textContent="撤销";
+    btn.onclick=function(){
+      if(undoState){
+        tasks.splice(undoState.index,0,undoState.task);
+        deps=undoState.deps;
+        selectedTask=undoState.index;
+        undoState=null;
+      }
+      clearToast(); render();
+    };
+    t.appendChild(label); t.appendChild(btn); document.body.appendChild(t);
+    undoTimer=setTimeout(function(){ undoState=null; clearToast(); }, 15000);
+  }
+
+  var mcanvas = document.createElement("canvas");
+  var mctx = mcanvas.getContext("2d");
+  mctx.font = '12px "Microsoft YaHei",Arial,sans-serif';
+  function textLines(name, maxW){
+    var lines=1, cur=0;
+    name = name || "";
+    for(var i=0;i<name.length;i++){
+      var w = mctx.measureText(name.charAt(i)).width;
+      if(cur + w > maxW && cur > 0){ lines++; cur = w; }
+      else cur += w;
+    }
+    return lines;
+  }
+  function textMaxWidth(){
+    var max=0;
+    tasks.forEach(function(t){ max=Math.max(max, mctx.measureText(t.name||"").width); });
+    return max;
+  }
+  // 任务名称列宽自动适配最长任务名（可再手动拖动覆盖）
+  var autoNameWidth = true;
+  function fitNameWidth(){
+    // 任务被删空时不重算，保持当前列宽，避免删除/新增任务之间列宽来回跳变
+    if(!autoNameWidth || !tasks.length) return;
+    NAME_W = Math.round(clamp(textMaxWidth()+40, 150, 360));
+  }
+  var rowHeights = [];
+  function computeRowHeights(){
+    var avail = NAME_W - 22;
+    rowHeights = tasks.map(function(t){
+      var lines = textLines(t.name, avail);
+      return Math.max(ROW, lines*18 + 18);
+    });
+  }
+  function rowTop(i){ var y=0; for(var k=0;k<i;k++) y+=rowHeights[k]; return y; }
+  function totalRowsHeight(){ var y=0; rowHeights.forEach(function(h){y+=h;}); return y; }
+
+  // 以 textarea 的真实换行结果校准行高：
+  // canvas 按字符宽度累加只是估算，和 textarea 的 word-break:break-word 可能有 1 行偏差。
+  // 这里临时把高度置 auto 量 scrollHeight，再减去 1px 上下透明边框，得到与实际内容一致的行高。
+  function measureRowHeights(){
+    var lrows=$("leftRows").querySelectorAll(".lrow");
+    if(!lrows.length) return false;
+    var changed=false;
+    Array.prototype.forEach.call(lrows,function(r,i){
+      var ta=r.querySelector(".name-input");
+      if(!ta) return;
+      var old=ta.style.height;
+      ta.style.height="auto";
+      var h=Math.max(ROW, ta.scrollHeight-2);
+      ta.style.height=old;
+      if(rowHeights[i]!==h){ rowHeights[i]=h; changed=true; }
+    });
+    return changed;
+  }
+  // 把当前 rowHeights 同步到左右两侧的行容器与名称输入框。
+  // 拖动列宽时必须调用，否则行高停留在旧值：变窄会裁掉新换行，变宽会留下空白。
+  function applyRowHeights(){
+    Array.prototype.forEach.call($("leftRows").querySelectorAll(".lrow"),function(r,i){
+      if(rowHeights[i]===undefined) return;
+      r.style.height=rowHeights[i]+"px";
+      var ta=r.querySelector(".name-input");
+      if(!ta) return;
+      if(editingIdx===i){
+        // 编辑中的输入框按内容向下浮起，不能压回行高
+        ta.style.height=Math.max(rowHeights[i], ta.scrollHeight)+"px";
+      } else {
+        ta.style.height=rowHeights[i]+"px";
+      }
+    });
+    Array.prototype.forEach.call($("rowsWrap").querySelectorAll(".trow"),function(r,i){
+      if(rowHeights[i]!==undefined) r.style.height=rowHeights[i]+"px";
+    });
+  }
+
+  function monthGroups(){
+    var out=[], i=0;
+    while(i<timeline.length){
+      var d=dateAt(i), key=d.getFullYear()+"-"+d.getMonth();
+      var j=i+1;
+      while(j<timeline.length){ var x=dateAt(j); if(x.getFullYear()+"-"+x.getMonth()!==key) break; j++; }
+      out.push({start:i,end:j,label:d.getFullYear()+"-"+pad(d.getMonth()+1)});
+      i=j;
+    }
+    return out;
+  }
+
+  // ===== 状态格：单击切换 灰→绿→✔→灰 / 上下拖动重排任务 =====
+  function normalizeStatus(s){ return (s==="green"||s==="done") ? s : "gray"; }
+  function nextStatus(s){ return s==="gray" ? "green" : (s==="green" ? "done" : "gray"); }
+  // 进入 ✔ 完成态时，把当前自动延期红段的末端日期冻结下来；无红段则记 null（完成态不再产生红段）
+  function freezeRedEnd(t){
+    var last=maxDateCol();
+    var planned=cleanBarCols(barCols(t),last);
+    var maxPlanned=planned.length ? Math.max.apply(null,planned) : -1;
+    if(maxPlanned<0) return null;
+    var actual=greenCols(t,last);
+    var greenCount=actual.filter(function(c){return c<=maxPlanned;}).length;
+    var reached=planned.length>0 && greenCount>=planned.length;
+    var stopIdx=indexOfDate(t.lateStop);
+    var e=reached ? (stopIdx>=0?stopIdx:-1) : todayIndex();
+    e=clamp(e,-1,last);
+    return (e>=maxPlanned+1) ? isoDay(timeline[e]) : null;
+  }
+  function toggleStatus(idx){
+    var t=tasks[idx]; if(!t) return;
+    var next=nextStatus(normalizeStatus(t.status));
+    if(next==="done") t.lateStop=freezeRedEnd(t);   // 冻结红段，之后不再随当天日期移动
+    t.status=next;                                  // 退出完成态时 lateStop 交给 renderRows 按 100% 规则重算
+    render();
+  }
+  // 把 from 位置的任务插入到"当前第 to 个之前"，并同步重排依赖箭头索引
+  function moveTask(from,to){
+    if(from<0 || from>=tasks.length) return;
+    var ins = to>from ? to-1 : to;
+    ins = clamp(ins,0,tasks.length-1);
+    if(ins===from) return;
+    var t = tasks.splice(from,1)[0];
+    tasks.splice(ins,0,t);
+    function remap(i){
+      if(i===from) return ins;
+      if(from<ins && i>from && i<=ins) return i-1;
+      if(from>ins && i>=ins && i<from) return i+1;
+      return i;
+    }
+    deps = deps.map(function(d){ return {from:remap(d.from), to:remap(d.to)}; });
+    selectedTask = ins;
+    render();
+  }
+  // 鼠标 Y 对应的插入位置（按各任务实际行高累加，按行中线判定）
+  function dropIndexAt(clientY){
+    var box=$("leftRows"); if(!box) return 0;
+    var y=clientY-box.getBoundingClientRect().top, acc=0;
+    for(var k=0;k<rowHeights.length;k++){
+      if(y < acc + rowHeights[k]/2) return k;
+      acc += rowHeights[k];
+    }
+    return rowHeights.length;
+  }
+  function dropLineTop(idx){
+    var y=0;
+    for(var k=0;k<idx && k<rowHeights.length;k++) y+=rowHeights[k];
+    return y;
+  }
+  function bindRowDrag(){
+    document.addEventListener("mousemove", function(e){
+      if(!rowDrag) return;
+      var dy=e.clientY-rowDrag.startY;
+      if(Math.abs(dy)>5) rowDrag.moved=true;
+      if(!rowDrag.moved) return;
+      var rows=$("leftRows").querySelectorAll(".lrow");
+      Array.prototype.forEach.call(rows,function(r,i){ r.classList.toggle("drag-src",i===rowDrag.idx); });
+      var di=dropIndexAt(e.clientY), line=$("dropLine");
+      if(line){ line.style.display="block"; line.style.top=dropLineTop(di)+"px"; }
+      rowDrag.to=di;
+    });
+    document.addEventListener("mouseup", function(e){
+      if(!rowDrag) return;
+      var d=rowDrag; rowDrag=null;
+      document.body.style.userSelect=""; document.body.style.cursor="";
+      var line=$("dropLine"); if(line) line.remove();
+      var rows=$("leftRows").querySelectorAll(".lrow");
+      Array.prototype.forEach.call(rows,function(r){ r.classList.remove("drag-src"); });
+      if(!d.moved){ toggleStatus(d.idx); return; }   // 未达阈值 = 单击，切换 灰→绿→✔→灰
+      moveTask(d.idx, d.to===undefined ? dropIndexAt(e.clientY) : d.to);
+    });
+  }
+  // ===== 任务名编辑：失焦后延后重绘，一次点击完成两段动作 =====
+  // mousedown 捕获阶段先记下"这次点的是哪个名称框"（早于 blur 触发）
+  var pendingFocusIdx = null;
+  var focusGuardUntil = 0;   // 焦点刚恢复后的保护窗口，忽略紧随其后的重复 blur 重绘
+  document.addEventListener("mousedown", function(e){
+    var t=e.target;
+    if(t && t.classList && t.classList.contains("name-input")){
+      var tas=document.querySelectorAll("#leftRows .name-input");
+      pendingFocusIdx=Array.prototype.indexOf.call(tas,t);
+    } else pendingFocusIdx=null;
+  }, true);
+  function scheduleBlurRender(){
+    setTimeout(function(){
+      if(rowDrag) return;              // 正在拖动重排，交给 mouseup 处理
+      // 刚把焦点交给新名称框时，浏览器还会补发一次 blur；保护窗口内不再重绘，避免冲掉编辑态
+      if(pendingFocusIdx===null && Date.now()<focusGuardUntil) return;
+      render();
+      if(pendingFocusIdx!==null){      // 点的是另一个名称框：重绘后立即让它进入编辑
+        var nt=document.querySelectorAll("#leftRows .name-input")[pendingFocusIdx];
+        if(nt){ nt.focus(); try{ nt.setSelectionRange(nt.value.length,nt.value.length); }catch(err){} }
+        pendingFocusIdx=null;
+        focusGuardUntil=Date.now()+350;
+      }
+    },0);
+  }
+
+  function renderLeftHead(){
+    var h=$("leftHead"); h.innerHTML="";
+    var spec=[[40,"",""],[64,"任务状态",""],[NAME_W,"任务名称",""]];
+    spec.forEach(function(s){
+      var d=document.createElement("div");
+      d.className="lh"; d.style.width=s[0]+"px"; d.textContent=s[1];
+      h.appendChild(d);
+    });
+  }
+
+  function renderLeft(){
+    var box=$("leftRows"); box.innerHTML="";
+    tasks.forEach(function(t,idx){
+      var row=document.createElement("div");
+      row.className="lrow";
+      row.style.height = rowHeights[idx]+"px";
+      row.onclick=function(){ selectedTask=idx; render(); };
+      var spec=[[40],[64],[NAME_W]];
+      spec.forEach(function(s,ci){
+        var c=document.createElement("div");
+        c.className="lc"+(ci===2?" name":"")+(ci===0?" del-cell":"");
+        c.style.width=s[0]+"px";
+        if(ci===0){
+          (function(idx){
+            var del=document.createElement("span");
+            del.className="del-btn"; del.textContent="−";
+            del.title="点击删除该行任务";
+            c.onclick=function(e){
+              e.stopPropagation();
+              var removed=tasks[idx], removedName=removed.name;
+              askConfirm(removedName, function(){
+                var depsCopy=deps.map(function(x){return {from:x.from,to:x.to};});
+                var depsKept=deps.filter(function(x){return x.from!==idx && x.to!==idx;}).map(function(x){
+                  return {from:x.from>idx?x.from-1:x.from, to:x.to>idx?x.to-1:x.to};
+                });
+                undoState={index:idx, task:removed, deps:depsCopy};
+                tasks.splice(idx,1);
+                deps=depsKept;
+                selectedTask=clamp(selectedTask,0,tasks.length-1);
+                render();
+                showUndoToast(removedName);
+              });
+            };
+            c.appendChild(del);
+          })(idx);
+        } else if(ci===1){
+          (function(idx){
+            c.classList.add("status-cell");
+            var st=normalizeStatus(tasks[idx].status);
+            var dot=document.createElement("div"); dot.className="dot"+(st==="green"?" green":(st==="done"?" done":""));
+<!--            dot.title="单击切换 灰→绿→✔→灰；按住上下拖动可调整任务顺序";-->
+            c.onmousedown=function(e){
+              if(e.button!==0) return;
+              rowDrag={idx:idx, startY:e.clientY, moved:false, to:undefined};
+              document.body.style.userSelect="none";
+              var old=$("dropLine"); if(old) old.remove();
+              var line=document.createElement("div"); line.className="drop-line"; line.id="dropLine";
+              $("leftRows").appendChild(line);
+              e.stopPropagation();
+            };
+            c.onclick=function(e){ e.stopPropagation(); };
+            c.appendChild(dot);
+          })(idx);
+        } else if(ci===2){
+          (function(idx){
+            var ta=document.createElement("textarea");
+            ta.className="name-input"; ta.value=t.name; ta.rows=1; ta.spellcheck=false;
+            ta.style.height = rowHeights[idx]+"px";
+            function grow(){
+              ta.style.height="auto";
+              ta.style.height=Math.max(rowHeights[idx],ta.scrollHeight)+"px";
+            }
+            ta.onfocus=function(){
+              editingIdx=idx;
+              ta.classList.add("editing");
+              c.classList.add("editing");
+              var row=c.parentNode; if(row) row.classList.add("editing");
+              selectedTask=idx;
+              grow();
+            };
+            ta.onclick=function(e){ e.stopPropagation(); };
+            ta.oninput=grow;
+            ta.onblur=function(){
+              editingIdx=null;
+              ta.classList.remove("editing");
+              c.classList.remove("editing");
+              var row=c.parentNode; if(row) row.classList.remove("editing");
+              tasks[idx].name=ta.value;
+              fitNameWidth();
+              applyNameWidth();
+              computeRowHeights();
+              measureRowHeights();
+              applyRowHeights();
+              scheduleBlurRender();   // 不立即 render，避免吞掉本次点击
+            };
+            c.appendChild(ta);
+          })(idx);
+        }
+        row.appendChild(c);
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function renderFoot(){
+    var foot=$("leftFoot"); foot.innerHTML="";
+    var cell=document.createElement("div"); cell.className="foot-cell center-cell add-cell";
+    var p=document.createElement("span"); p.className="add-btn"; p.textContent="+"; p.title="增加任务";
+    cell.onclick=function(){
+      var lastCol=Math.max(0,totalCols()-1);
+      tasks.push({name:"新任务"+tasks.length, start:0, end:lastCol, progress:0.1, status:"gray"});
+      selectedTask=tasks.length-1; render();
+    };
+    cell.appendChild(p); foot.appendChild(cell);
+  }
+
+  // 选择项目开始日期：原生日期控件，只能选今天及以后
+  function openStartPicker(input){
+    try{ if(input.showPicker) input.showPicker(); else input.click(); }
+    catch(e){ input.click(); }
+  }
+  // 改起始日期时「后面的日期不动」：
+  // 时间轴本质是 projectStart 起连续展开的日期序列，delta = 旧起始日 - 新起始日（天）。
+  // delta>0 → 从原起始日往前逐日补齐到新起始日；delta<0 → 截掉前面多出的几格。
+  // 新时间轴长度 = 旧长度 + delta，末格日期不变，原起始日及其后每个日期值都不变。
+  // 由于列索引整体右移/左移 delta，bars/gbars/start/end 同步偏移，进度条才会继续贴在原日期上。
+  function changeProjectStart(chosen){
+    if(!projectStart || !chosen) return;
+    if(timeline.length && chosen > timeline[timeline.length-1]) return;  // 不允许越过当前最后一格
+    var delta = Math.round((projectStart - chosen)/86400000);
+    if(!delta) return;
+    var oldLen = timeline.length;
+    var newLen = Math.max(1, oldLen + delta);
+    delta = newLen - oldLen;
+    projectStart = chosen;
+    segments = newLen>1 ? [{unit:"day",count:newLen-1}] : [];
+    buildTimeline();
+    if(endDate && endIndex()<0) endDate=null;          // ISO 日期按日期自动重定位，被移出则清除
+    var maxCol = Math.max(0, totalCols()-2);
+    function shiftArr(arr){
+      return (Array.isArray(arr)?arr:[]).filter(function(c){ return Number.isInteger(c); })
+        .map(function(c){ return c+delta; })
+        .filter(function(c,i,a){ return c>=0 && c<=maxCol && a.indexOf(c)===i; })
+        .sort(function(a,b){ return a-b; });
+    }
+    tasks.forEach(function(t){
+      t.bars=shiftArr(barCols(t));
+      t.gbars=shiftArr(gBarCols(t)).filter(function(c){ return t.bars.indexOf(c)>=0; });
+      t.start=clamp((+t.start||0)+delta,0,maxCol);          // 遗留索引字段同步偏移
+      t.end=clamp((+t.end||0)+delta,t.start,maxCol);
+      if(t.lateStop && indexOfDate(t.lateStop)<0) t.lateStop=null;
+    });
+    render();
+  }
+  // 追加时间段弹框
+  function openDurationDialog(){
+    var old=$("durMask"); if(old) old.remove();
+    var mask=document.createElement("div"); mask.className="dur-mask"; mask.id="durMask";
+    var box=document.createElement("div"); box.className="dur-box";
+    var title=document.createElement("div"); title.className="dur-title"; title.textContent="选择要增加的时间";
+    var list=document.createElement("div"); list.className="dur-list";
+    var opts=[{label:"一日",unit:"day",count:1},{label:"一周",unit:"week",count:1},
+              {label:"一月",unit:"month",count:1},{label:"一年",unit:"year",count:1}];
+    opts.forEach(function(o){
+      var it=document.createElement("div"); it.className="dur-item"; it.textContent=o.label;
+      it.onclick=function(){
+        mask.remove();
+        var cnt = o.unit==="week" ? 7 : o.count;
+        var unit = (o.unit==="week") ? "day" : o.unit;
+        segments.push({unit:unit, count:cnt});
+        buildTimeline(); render();
+      };
+      list.appendChild(it);
+    });
+    var close=document.createElement("button"); close.className="dur-close"; close.textContent="取消";
+    close.onclick=function(){ mask.remove(); };
+    mask.onclick=function(e){ if(e.target===mask) mask.remove(); };
+    box.appendChild(title); box.appendChild(list); box.appendChild(close);
+    mask.appendChild(box); document.body.appendChild(mask);
+  }
+
+  // ===== 日期格菜单：移出（截断其后的日期列） / end（设为项目截止日期） =====
+  var activeDateCell = null;      // 弹菜单时高亮的日期格
+  function clearDateHighlight(){
+    if(activeDateCell){ activeDateCell.classList.remove("menu-active"); activeDateCell=null; }
+  }
+  function closeDateMenu(){ clearDateHighlight(); var m=$("dateMenu"); if(m) m.remove(); }
+  // 「移出」：删除 idx 及其之后所有日期格，只留 timeline[0..idx-1]；+ 号格始终由 renderAxis 保留
+  function removeDatesFrom(idx){
+    idx = clamp(idx, 1, timeline.length-1);   // 起始格(start-cell)不参与移出
+    // buildTimeline 由 projectStart + segments 展开，把 segments 重建为等价的 day 段即可截断，
+    // 之后点 + 追加的新段会从当前末尾正常续接。
+    var n = idx-1;                            // timeline 长度 = count+1 = idx
+    segments = n>0 ? [{unit:"day",count:n}] : [];
+    buildTimeline();
+    if(endDate && endIndex()<0) endDate=null; // 截止日期被移出则一并清除
+    var maxCol = Math.max(0, totalCols()-2);  // 最后一个日期格索引（不含 + 号）
+    tasks.forEach(function(t){
+      t.start = clamp(t.start,0,maxCol);
+      t.end = clamp(t.end,t.start,maxCol);
+      t.bars = barCols(t).filter(function(c){ return c>=0 && c<=maxCol; });   // 被移出的日期列不残留条
+      t.gbars = greenCols(t,maxCol);   // 截断后同步收敛到剩余灰格范围
+      if(t.lateStop && indexOfDate(t.lateStop)<0) t.lateStop=null;  // 冻结日被移出则清除
+    });
+    render();
+  }
+  function openDateMenu(cell, idx){
+    closeDateMenu();
+    cell.classList.add("menu-active"); activeDateCell=cell;   // 弹菜单同时把该格染成浅蓝
+    var m=document.createElement("div"); m.className="date-menu"; m.id="dateMenu";
+    var bOut=document.createElement("button"); bOut.textContent="移出"; bOut.title="删除该日期及其之后的所有日期";
+    bOut.onclick=function(e){ e.stopPropagation(); closeDateMenu(); removeDatesFrom(idx); };
+    var bEnd=document.createElement("button"); bEnd.textContent="end"; bEnd.title="设为项目截止日期";
+    bEnd.onclick=function(e){
+      e.stopPropagation(); closeDateMenu();
+      endDate = isoDay(timeline[idx]);
+      render();
+    };
+    m.appendChild(bOut); m.appendChild(bEnd); document.body.appendChild(m);
+    var r=cell.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(r.left, window.innerWidth-m.offsetWidth-8))+"px";
+    m.style.top  = Math.max(4, Math.min(r.bottom, window.innerHeight-m.offsetHeight-8))+"px";
+  }
+  // 点在菜单外任意处即关闭并恢复单元格颜色（捕获阶段，早于日期格的 click 打开新菜单）
+  document.addEventListener("mousedown", function(e){
+    var m=$("dateMenu");
+    if(!m){ clearDateHighlight(); return; }
+    var t=e.target;
+    while(t && t!==m) t=t.parentNode;
+    if(t!==m) closeDateMenu();
+  }, true);
+
+  function renderAxis(){
+    var ml=$("monthLine"); ml.innerHTML="";
+    // 月份行：按 timeline 连续日期分组（含开始日期那格），末尾 +号格留一个空占位
+    if(projectStart){
+      var byMonth=[], i=0;
+      while(i<timeline.length){
+        var d=timeline[i], key=d.getFullYear()+"-"+d.getMonth(), j=i+1;
+        while(j<timeline.length){ var x=timeline[j]; if(x.getFullYear()+"-"+x.getMonth()!==key) break; j++; }
+        byMonth.push({start:i,end:j,label:d.getFullYear()+"-"+pad(d.getMonth()+1)}); i=j;
+      }
+      byMonth.forEach(function(g){
+        var m=document.createElement("div"); m.className="mon"; m.style.width=((g.end-g.start)*COL)+"px";
+        var l=document.createElement("span"); l.className="mon-label"; l.textContent=g.label;
+        m.appendChild(l); ml.appendChild(m);
+      });
+      // 末尾 + 号列的月份占位（空白）
+      var plusMon=document.createElement("div"); plusMon.className="mon"; plusMon.style.width=COL+"px"; ml.appendChild(plusMon);
+    }
+
+    var dl=$("dayLine"); dl.innerHTML="";
+    // 第 1 格：项目开始日期（绿色，始终不变）
+    var startCell=document.createElement("div");
+    startCell.className="day start-cell";
+    startCell.textContent = projectStart ? fmt(projectStart) : "开始日期";
+    startCell.title="点击选择项目开始日期（今天及以后）";
+    var picker=document.createElement("input");
+    picker.type="date"; picker.min=isoDay(TODAY_DATE); picker.title="";
+    if(projectStart) picker.value=isoDay(projectStart);
+    picker.onchange=function(){
+      if(!picker.value) return;
+      var p=picker.value.split("-");
+      var chosen=new Date(+p[0], +p[1]-1, +p[2]);
+      if(chosen < TODAY_DATE) return;
+      changeProjectStart(chosen);   // 前面顺延补齐，后面的日期与进度条保持不动
+    };
+    startCell.appendChild(picker);
+    startCell.onclick=function(e){ openStartPicker(picker); };
+    dl.appendChild(startCell);
+
+    if(projectStart){
+      // 其后：时间轴日期列（timeline[1..]）
+      for(var k=1;k<timeline.length;k++){
+        (function(dt,k){
+          var c=document.createElement("div"); c.className="day";
+          c.textContent=""+dt.getDate(); c.title=isoDay(dt)+"（单击：移出 / end）";
+          c.onclick=function(e){ e.stopPropagation(); openDateMenu(c,k); };
+          dl.appendChild(c);
+        })(timeline[k],k);
+      }
+      // 最后一格：+ 号，追加时间段（跟着最后一个日期走）
+      var plusCell=document.createElement("div");
+      plusCell.className="day plus-cell"; plusCell.textContent="+";
+      plusCell.title="增加时间段";
+      plusCell.onclick=openDurationDialog;
+      dl.appendChild(plusCell);
+    }
+
+    // 当天标记：圆点/气泡挂到浮层（不受滚动裁剪），虚线仍留在行区内
+    var axis=$("axis");
+    Array.from(axis.querySelectorAll(".today-line")).forEach(function(x){x.remove();});
+    var fl=$("todayFloat");
+    Array.from(fl.querySelectorAll(".today-dot,.today-badge,.end-dot,.end-badge")).forEach(function(x){x.remove();});
+    var dot=document.createElement("div"); dot.className="today-dot"; fl.appendChild(dot);
+    var badge=document.createElement("div"); badge.className="today-badge";
+    badge.textContent=fmt(TODAY_DATE); fl.appendChild(badge);
+    // 截止日期标记：与当天同样的蓝色虚线，气泡显示 end
+    if(endLineX()!==null){
+      var edot=document.createElement("div"); edot.className="end-dot"; fl.appendChild(edot);
+      var ebadge=document.createElement("div"); ebadge.className="end-badge";
+      ebadge.textContent=endDateLabel(); fl.appendChild(ebadge);
+    }
+  }
+
+  // ===== 计划条/实际进度条：都按列索引记录，连续列合并成一条四角圆角的 bar =====
+  function maxDateCol(){ return timeline.length-1; }   // 最后一个日期格（不含末尾 + 号列）
+  function barCols(t){ return Array.isArray(t.bars) ? t.bars : []; }    // 灰色计划条
+  function gBarCols(t){ return Array.isArray(t.gbars) ? t.gbars : []; }  // 绿色实际进度条
+  // 状态圆圈决定哪一层可编辑：绿 → gbars 可编辑、bars 只读；灰 → bars 可编辑、gbars 只读(深灰)
+  function activeBarKey(t){ return t.status==="green" ? "gbars" : (t.status==="gray" ? "bars" : null); }
+  function cleanBarCols(arr,last){
+    return (Array.isArray(arr)?arr:[]).filter(function(c){ return Number.isInteger(c) && c>=0 && c<=last; }).slice();
+  }
+  // 绿色实际进度条只能出现在灰色计划条上：取两层列集合的交集
+  function greenCols(t,last){
+    var planned=cleanBarCols(barCols(t),last);
+    return cleanBarCols(gBarCols(t),last).filter(function(c){ return planned.indexOf(c)>=0; });
+  }
+  // 把已选列压缩成连续段 [{start,end}]
+  function barSegments(arr){
+    var out=[], s=null, p=null;
+    arr.slice().sort(function(a,b){return a-b;}).forEach(function(c){
+      if(s===null){ s=c; p=c; }
+      else if(c===p+1){ p=c; }
+      else { out.push({start:s,end:p}); s=c; p=c; }
+    });
+    if(s!==null) out.push({start:s,end:p});
+    return out;
+  }
+  // 点击某日期格：有则去掉该格；无则双向补齐 —— 从「前面最近的已有条」和「后面最近的已有条」
+  // 之间的空隙全部补上，因此无论先点前面再点后面，还是先点后面再点前面，都会自动连成一整条。
+  function toggleBarCols(arr, col, last){
+    var a=cleanBarCols(arr,last);
+    var pos=a.indexOf(col);
+    if(pos>=0){
+      a.splice(pos,1);                                      // 再单击同格 → 该格进度条消失
+    } else {
+      var prev=-1, next=last+1;                             // prev: 前面最近的已有列；next: 后面最近的已有列
+      a.forEach(function(c){
+        if(c<col && c>prev) prev=c;
+        if(c>col && c<next) next=c;
+      });
+      var lo=(prev>=0?prev+1:col), hi=(next<=last?next-1:col);
+      for(var c=lo; c<=hi; c++) if(a.indexOf(c)<0) a.push(c);
+    }
+    a.sort(function(x,y){return x-y;});
+    return a;
+  }
+  function toggleBar(idx, col){
+    var t=tasks[idx]; if(!t) return;
+    var last=maxDateCol();
+    if(col<0 || col>last) return;
+    var key=activeBarKey(t);
+    if(!key){ selectedTask=idx; render(); return; }   // ✔ 完成态：该行所有进度条只读
+    var allowed=cleanBarCols(barCols(t),last);
+    // 绿色实际条只能出现在灰色计划条上：点计划范围外的列不生成绿条
+    if(key==="gbars" && allowed.indexOf(col)<0){ selectedTask=idx; render(); return; }
+    // 灰条不允许从中间打断：一串连续灰条只有首格和末格可以被取消
+    if(key==="bars" && allowed.indexOf(col)>=0){
+      // 归档灰态下显深灰的实际进度条会锁定它下面的计划灰格：有实际条覆盖的格不可取消
+      if(greenCols(t,last).indexOf(col)>=0){ selectedTask=idx; render(); return; }
+      var removable=false;
+      barSegments(allowed).forEach(function(g){
+        if(col>=g.start && col<=g.end && (col===g.start || col===g.end)) removable=true;
+      });
+      if(!removable){ selectedTask=idx; render(); return; }
+    }
+    t[key]=toggleBarCols(t[key], col, last);
+    t.gbars=greenCols(t,last);          // 补齐/删除后统一收敛，绿格始终不越出灰格
+    selectedTask=idx;
+    render();
+  }
+
+  function renderRows(){
+    var wrap=$("rowsWrap"); wrap.innerHTML="";
+    tasks.forEach(function(t,idx){
+      var row=document.createElement("div");
+      row.className="trow";
+      row.style.width=(totalCols()*COL)+"px";
+      row.style.height=rowHeights[idx]+"px";
+      var mid=(rowHeights[idx]-16)/2;
+      var bg=document.createElement("div"); bg.className="day-bg";
+      for(var i=0;i<totalCols();i++){
+        var gi=document.createElement("i");
+        if(isSundayCol(i)) gi.className="sunday";
+        bg.appendChild(gi);
+      }
+      row.appendChild(bg);
+
+      // 三层条：灰计划条 → 绿色实际条(手动) → 自动延期红段(随当天虚线) → 百分数
+      var last=maxDateCol();
+      var planned=cleanBarCols(barCols(t),last);
+      var actual=greenCols(t,last);              // 防御历史数据：灰条之外的绿格一律不渲染
+      var maxPlanned=planned.length ? Math.max.apply(null,planned) : -1;   // 灰色计划条最后一格
+      var greenCount=planned.length ? actual.filter(function(c){return c<=maxPlanned;}).length : 0;
+      var pctVal=planned.length ? greenCount/planned.length*100 : 0;
+      var reached=planned.length>0 && greenCount>=planned.length;         // 百分数达到 100%
+      // 达到 100% 的当天记下日期并固定；未达到则清除，红段继续跟随当天虚线
+      // ✔ 完成态不改 lateStop（由 toggleStatus 冻结），红段不再随日期移动
+      var done=(t.status==="done");
+      if(!done){
+        if(reached){ if(!t.lateStop) t.lateStop=isoDay(TODAY_DATE); }
+        else t.lateStop=null;
+      }
+      var stopIdx=indexOfDate(t.lateStop);
+      var redStart=maxPlanned+1;
+      var redEnd;
+      if(done) redEnd=(stopIdx>=0?stopIdx:-1);                             // 完成态：冻结在 ✔ 那天的末端
+      else redEnd = reached ? (stopIdx>=0?stopIdx:-1) : todayIndex();       // 冻结日 or 今天
+      redEnd=clamp(redEnd,-1,last);                                        // 不超过时间轴最后一格
+      var redOn=planned.length>0 && maxPlanned>=0 && redEnd>=redStart;     // 当天虚线越过计划末格后出现
+
+      function drawSeg(s,e,cls){
+        var bar=document.createElement("div");
+        bar.className=cls;
+        bar.style.left=(s*COL)+"px";
+        bar.style.width=((e-s+1)*COL)+"px";
+        bar.style.top=mid+"px";
+        row.appendChild(bar);
+      }
+      barSegments(planned).forEach(function(g){ drawSeg(g.start,g.end,"bar-planned"); });
+      var locked=(t.status==="gray");   // 只有归档灰态转深灰；✔ 完成态保持绿色实际条
+      var segs=barSegments(actual);
+      var join=redOn && segs.some(function(g){ return g.end===redStart-1; });  // 绿段与红段紧贴
+      segs.forEach(function(g){
+        drawSeg(g.start,g.end,"bar-actual"+(locked?" locked":"")+((redOn&&g.end===redStart-1)?" flat-right":""));
+      });
+      if(redOn) drawSeg(redStart,redEnd,"bar-late"+(join?" flat-left":""));
+      // 百分数：分子只算计划范围内绿色格（断格与自动延期红格都不计）
+      // 有自动延期红段时锚定红段末端，否则落在绿色实际条最后一格
+      var endCol= redOn ? redEnd : (actual.length ? Math.max.apply(null,actual) : -1);
+      if(endCol>=0 && planned.length){
+        var pct=document.createElement("div"); pct.className="bar-pct";
+        pct.style.left=(endCol*COL+COL/2)+"px";
+        pct.style.width=COL+"px";
+        pct.style.top=mid+"px";
+        pct.textContent=pctVal.toFixed(1)+"%";
+        row.appendChild(pct);
+      }
+
+      row.onclick=function(e){
+        var col=Math.floor((e.clientX-row.getBoundingClientRect().left)/COL);
+        // 自动延期红段是纯日期驱动的只读层：落在红段区域的点击不编辑任何一层，
+        // 否则灰态会补长计划条把红段挤掉、绿态会补齐绿格达 100% 而意外冻结红段
+        if(redOn && col>=redStart && col<=redEnd){ selectedTask=idx; render(); return; }
+        if(col>=0 && col<=maxDateCol()) toggleBar(idx,col);  // 由状态圆圈决定编辑哪一层
+        else { selectedTask=idx; render(); }
+      };
+      wrap.appendChild(row);
+    });
+    // 当天蓝色虚线：始终显示，位置由今天相对开始日期的天数决定
+    var line=document.createElement("div"); line.className="today-line";
+    line.style.left=todayLineX()+"px"; wrap.appendChild(line);
+    // 项目截止日期蓝色虚线：落在对应日期格中间
+    var ex=endLineX();
+    if(ex!==null){
+      var eline=document.createElement("div"); eline.className="end-line";
+      eline.style.left=ex+"px"; wrap.appendChild(eline);
+    }
+  }
+
+  function applyNameWidth(){
+    var leftW = FIXED_W + NAME_W;
+    var lp = $("leftPanel"); if(lp) lp.style.width = leftW+"px";
+    var rz = $("colResizer"); if(rz) rz.style.left = leftW+"px";
+    Array.prototype.forEach.call(
+      document.querySelectorAll("#leftHead .lh:last-child, #leftRows .lc.name"),
+      function(el){ el.style.width = NAME_W+"px"; }
+    );
+  }
+
+  function bindResizer(){
+    var rz = $("colResizer"); if(!rz) return;
+    var dragging=false, startX=0, startW=0;
+    rz.addEventListener("mousedown", function(e){
+      dragging=true; startX=e.clientX; startW=NAME_W; autoNameWidth=false;
+      document.body.style.cursor="col-resize";
+      document.body.style.userSelect="none";
+      e.preventDefault();
+    });
+    document.addEventListener("mousemove", function(e){
+      if(!dragging) return;
+      NAME_W = clamp(startW + (e.clientX-startX), 120, 900);
+      applyNameWidth();          // 先改列宽，textarea 才会按新宽度换行
+      computeRowHeights();       // 估算一版行高
+      measureRowHeights();       // 再按真实换行校准
+      applyRowHeights();         // 同步 .lrow / .trow / textarea，消除裁切与留白
+      syncHBar();                // 列宽变化会影响滚动区可视宽度
+      positionTodayFloat();      // 列宽变化会移动 axis，需同步浮层气泡
+    });
+    document.addEventListener("mouseup", function(){
+      if(!dragging) return;
+      dragging=false;
+      document.body.style.cursor="";
+      document.body.style.userSelect="";
+    });
+  }
+
+  // 自定义横向滚动条：常驻显示，位置/宽度随滚动区同步
+  function syncHBar(){
+    var sa=$("scrollArea"), track=$("hbarTrack"), thumb=$("hbarThumb");
+    if(!sa||!track||!thumb) return;
+    var cw=sa.clientWidth, sw=sa.scrollWidth;
+    var tw=track.clientWidth;
+    var ratio=cw/sw;
+    if(ratio>=1){ thumb.style.display="none"; }
+    else{
+      thumb.style.display="block";
+      var w=Math.max(24, Math.round(tw*ratio));
+      thumb.style.width=w+"px";
+      var maxScroll=sw-cw, maxLeft=tw-w;
+      var left=maxScroll>0 ? (sa.scrollLeft/maxScroll)*maxLeft : 0;
+      thumb.style.left=left+"px";
+    }
+  }
+  function bindHBar(){
+    var sa=$("scrollArea"), track=$("hbarTrack"), thumb=$("hbarThumb");
+    if(!sa||!track||!thumb) return;
+    sa.addEventListener("scroll", function(){ syncHBar(); positionTodayFloat(); });
+    window.addEventListener("resize", function(){ syncHBar(); positionTodayFloat(); });
+    $("hbarLeft").onclick=function(){ sa.scrollLeft-=COL*2; };
+    $("hbarRight").onclick=function(){ sa.scrollLeft+=COL*2; };
+    track.addEventListener("mousedown", function(e){
+      if(e.target===thumb) return;
+      var r=track.getBoundingClientRect();
+      var x=clamp(e.clientX-r.left,0,r.width);
+      var w=thumb.offsetWidth;
+      var maxLeft=r.width-w;
+      var frac=maxLeft>0 ? clamp((x-w/2)/maxLeft,0,1) : 0;
+      sa.scrollLeft=frac*(sa.scrollWidth-sa.clientWidth);
+    });
+    var dragging=false, startX=0, startLeft=0;
+    thumb.addEventListener("mousedown", function(e){
+      dragging=true; startX=e.clientX; startLeft=thumb.offsetLeft;
+      document.body.style.userSelect="none"; e.preventDefault();
+    });
+    document.addEventListener("mousemove", function(e){
+      if(!dragging) return;
+      var tw=track.clientWidth, w=thumb.offsetWidth;
+      var maxLeft=tw-w;
+      var nl=clamp(startLeft+(e.clientX-startX),0,maxLeft);
+      thumb.style.left=nl+"px";
+      var maxScroll=sa.scrollWidth-sa.clientWidth;
+      sa.scrollLeft=maxLeft>0 ? (nl/maxLeft)*maxScroll : 0;
+    });
+    document.addEventListener("mouseup", function(){
+      if(!dragging) return;
+      dragging=false; document.body.style.userSelect="";
+    });
+  }
+
+  // ===== 行区拖拽平移：左/右键按住拖动、触控板双指横滑，效果等同拖动底部滑块 =====
+  function bindPanScroll(){
+    var sa=$("scrollArea"); if(!sa) return;
+    var active=false, moved=false, startX=0, startLeft=0, TH=4, killer=null;
+    function inAxis(t){ while(t && t!==sa){ if(t.className && String(t.className).indexOf("axis")>=0) return true; t=t.parentNode; } return false; }
+    function maxScroll(){ return Math.max(0, sa.scrollWidth-sa.clientWidth); }
+    function clearKiller(){ if(killer){ sa.removeEventListener("click",killer,true); killer=null; } }
+    function suppressNextClick(){
+      clearKiller();
+      killer=function(ev){ ev.stopPropagation(); ev.preventDefault(); clearKiller(); };
+      sa.addEventListener("click",killer,true);   // 捕获阶段早于进度格的 onclick
+      setTimeout(clearKiller,0);                  // 若本次没有 click 也不滞留
+    }
+    sa.addEventListener("mousedown", function(e){
+      if(e.button!==0 && e.button!==2) return;    // 左键或右键
+      if(inAxis(e.target)) return;                 // 月份/日期行保留原有点击交互
+      active=true; moved=false; startX=e.clientX; startLeft=sa.scrollLeft;
+      document.body.style.userSelect="none";
+    });
+    document.addEventListener("mousemove", function(e){
+      if(!active) return;
+      var dx=e.clientX-startX;
+      if(!moved && Math.abs(dx)<TH) return;        // 小位移视为普通点击
+      moved=true;
+      if(maxScroll()<=0) return;
+      sa.scrollLeft=clamp(startLeft-dx,0,maxScroll());  // 抓住内容：手向右，内容向右
+      syncHBar(); positionTodayFloat();                 // 不依赖 scroll 事件，滑块/今日浮层立即同步
+      document.body.style.cursor="grabbing";
+      e.preventDefault();
+    });
+    document.addEventListener("mouseup", function(){
+      if(!active) return;
+      active=false;
+      document.body.style.userSelect=""; document.body.style.cursor="";
+      if(moved) suppressNextClick();                // 防止拖动误改进度格
+    });
+    sa.addEventListener("contextmenu", function(e){ if(active||moved) e.preventDefault(); });
+    // 触控板双指横滑走 wheel.deltaX；shift+滚轮作为横滚兜底
+    sa.addEventListener("wheel", function(e){
+      var dx=e.deltaX || (e.shiftKey?e.deltaY:0);
+      if(!dx) return;
+      var m=maxScroll(); if(m<=0) return;
+      var before=sa.scrollLeft;
+      sa.scrollLeft=clamp(before+dx,0,m);
+      if(sa.scrollLeft!==before){ syncHBar(); positionTodayFloat(); e.preventDefault(); } // 真的滚动了才吞掉默认行为
+    },{passive:false});
+  }
+
+  // ===== 数据持久化：本地 Python 服务提供同目录 gantt.json 的读写 =====
+  // 服务端 gantt.py 自己定位脚本所在目录，网页只需调 api/data，无需任何授权弹窗
+  var API = "api/data";
+
+  // 当前完整状态 → 可序列化对象
+  function serializeState(){
+    return {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      projectStart: projectStart ? isoDay(projectStart) : null,
+      endDate: endDate,
+      segments: segments.map(function(s){ return {unit:s.unit, count:s.count}; }),
+      tasks: tasks.map(function(t){
+        return {code:t.code, name:t.name, start:t.start, end:t.end, progress:t.progress,
+                status:normalizeStatus(t.status), bars:barCols(t),
+                gbars:gBarCols(t).filter(function(c){ return barCols(t).indexOf(c)>=0; }),
+                lateStop:t.lateStop||null};
+      }),
+      selectedTask: selectedTask,
+      NAME_W: NAME_W,
+      autoNameWidth: autoNameWidth,
+      deps: deps.map(function(d){ return {from:d.from, to:d.to}; })
+    };
+  }
+  // JSON 中的列索引数组校验：只保留非负整数
+  function validCols(arr){
+    return Array.isArray(arr) ? arr.map(function(c){return +c;}).filter(function(c){return Number.isInteger(c)&&c>=0;}) : [];
+  }
+  // 对象 → 恢复到运行状态
+  function applyState(s){
+    if(!s || typeof s!=="object") return;
+    if(s.projectStart){
+      var p=s.projectStart.split("-");
+      var d=new Date(+p[0], +p[1]-1, +p[2]);
+      if(!isNaN(d.getTime())) projectStart=d;
+    } else projectStart=null;
+    endDate = (typeof s.endDate==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s.endDate)) ? s.endDate : null;
+    segments = Array.isArray(s.segments) ? s.segments.map(function(x){return {unit:x.unit,count:x.count};}) : [];
+    tasks = Array.isArray(s.tasks) ? s.tasks.map(function(t){
+      var b=validCols(t.bars);
+      return {code:t.code||"", name:t.name||"", start:+t.start||0, end:(+t.end||0),
+              progress:(typeof t.progress==="number"?t.progress:0), status:normalizeStatus(t.status),
+              bars:b, gbars:validCols(t.gbars).filter(function(c){return b.indexOf(c)>=0;}),
+              lateStop:(typeof t.lateStop==="string" && /^\d{4}-\d{2}-\d{2}$/.test(t.lateStop))?t.lateStop:null};
+    }) : [];
+    deps = Array.isArray(s.deps) ? s.deps.map(function(x){return {from:x.from,to:x.to};}) : [];
+    selectedTask = clamp(+s.selectedTask||0, 0, Math.max(0,tasks.length-1));
+    if(typeof s.NAME_W==="number") NAME_W=s.NAME_W;
+    if(typeof s.autoNameWidth==="boolean") autoNameWidth=s.autoNameWidth;
+    buildTimeline();
+  }
+
+  // 从本地服务读取同目录 gantt.json；服务端在文件不存在时自动创建并返回 {}
+  var loading=false;
+  function loadFromJson(){
+    if(loading) return Promise.resolve(false);
+    loading=true;
+    return fetch(API,{cache:"no-store"}).then(function(r){
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      return r.text();
+    }).then(function(txt){
+      loading=false;
+      var s;
+      try{ s=JSON.parse(txt); }catch(e){ return false; }
+      if(!s || typeof s!=="object" || !Object.keys(s).length){
+        writeFile().catch(function(){});   // 服务端刚创建的空文件 → 立即落一份默认数据
+        return false;
+      }
+      applyState(s); render();
+      return true;
+    }).catch(function(){ loading=false; return false; });
+  }
+  // 通过本地服务写回同目录 gantt.json；服务端写完 json 会同步生成 gantt.svg
+  // 当前可视区放在请求头，只用于裁切 SVG，不污染 gantt.json 内容
+  function currentView(){
+    var sa=$("scrollArea");
+    return {scrollLeft:sa?sa.scrollLeft:0, viewWidth:sa?sa.clientWidth:0};
+  }
+  // 兜底：若服务端那次生成 svg 失败，按同一份 json 补写一次，保证两个文件始终同步
+  function ensureSvg(){
+    return fetch("api/svg-status",{cache:"no-store"}).then(function(r){ return r.json(); })
+      .then(function(st){
+        if(!st.dirty) return;
+        return fetch("api/generate-svg",{method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(currentView())}).then(function(r){
+            if(!r.ok) throw new Error("SVG HTTP "+r.status);
+          });
+      });
+  }
+  function writeFile(){
+    return fetch(API,{method:"POST",headers:{"Content-Type":"application/json",
+               "X-Gantt-View":JSON.stringify(currentView())},
+               body:JSON.stringify(serializeState()),keepalive:true})
+      .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); })
+      .then(ensureSvg);
+  }
+  // 单击「更新到文件」：随时可点、每次都写 gantt.json + gantt.svg；按钮颜色与可用状态始终不变
+  var pressTimer=null;
+  function updateToFile(){
+    var b=$("updateBtn");
+    if(b){
+      // 先移除再强制重排，连点也能重新触发按下反馈；150ms 后恢复常绿
+      b.classList.remove("pressed"); void b.offsetWidth; b.classList.add("pressed");
+      clearTimeout(pressTimer);
+      pressTimer=setTimeout(function(){ b.classList.remove("pressed"); },150);
+    }
+    writeFile().catch(function(e){ console.warn("更新到文件失败："+e.message); });
+  }
+  $("updateBtn").addEventListener("click", updateToFile);
+  function render(){
+    fitNameWidth();
+    computeRowHeights();
+    renderLeftHead();
+    renderLeft();
+    renderFoot();
+    renderAxis();
+    renderRows();
+    applyNameWidth();
+    measureRowHeights();   // 列宽已确定，按真实换行校准行高
+    applyRowHeights();
+    syncHBar();
+    positionTodayFloat(); // 放到最后：此时左列宽度已确定，axis 屏幕位置准确
+  }
+  bindResizer();
+  bindHBar();
+  bindPanScroll();
+  bindRowDrag();
+  buildTimeline();
+  render();   // 初始渲染不写文件
+  // 打开页面即自动从本地服务加载/创建 gantt.json；「更新到文件」随时可点，每次都写 json + svg
+  loadFromJson();
+})();
+</script>
+</body>
+</html>
