@@ -56,65 +56,91 @@ FIXED_CTYPE = {".html": "text/html", ".svg": "image/svg+xml", ".json": "applicat
 
 # ===== README 预览 SVG：与 gantt.html 一致的布局常量与配色 =====
 COL, ROW = 34, 36
+SUB_ROW = round(ROW * 0.7)          # 子任务单元格相对父任务减少 3/10 高度（36 → 25）
+ADD_ROW = round(SUB_ROW * 0.6)      # 子任务 + 号行再减 2/5（25 → 15）
 PRE_DAYS, PRE_W = 5, 5 * COL        # 与 gantt.html 一致：起始日期之前 5 个只读回看列
 HEAD, MONTH_H, DAY_H, FOOT, HBAR = 56, 28, 28, 18, 18
-NUM_L = 40                              # 序号列宽（在状态列前）
-FIXED_L = NUM_L + 64 + 40               # 序号列 + 状态列 + 锁定列
+NUM_L = 40                              # 序号列宽（在任务名称列前）
+STATUS_L, LOCK_L = 40, 40             # 状态列宽与锁定列一致（与 gantt.html STATUS_W / LOCK_W 同步）
+FIXED_L = NUM_L + STATUS_L + LOCK_L    # 序号列 + 状态列 + 锁定列
 C_GRID, C_HEAD, C_INK = "#d9d9d9", "#f2f2f2", "#333"
 C_GRAY_BAR, C_GREEN, C_LOCKED, C_LATE = "#b9b9b9", "#57c785", "#7f7f7f", "#e04343"
 C_BLUE, C_START, C_PLUS = "#4a90e2", "#3fae5a", "#2c7a42"
 C_SUNDAY = "#ecf2f9"                # 周日列：与 gantt.html --sunday 一致的柔和浅蓝，仅任务行区
+C_SUB_BG = "#f0f0f0"                # 子任务行淡灰底，与 gantt.html --sub-bg 一致，区别于父任务白底
 
-# 依赖箭头：与 gantt.html 的 DEP_COLORS / depColor 完全一致（确定性伪随机、成对同色）
-ARROW_W = 10
-# 高饱和的红/橙/黄/粉/紫/蓝，刻意避开绿色系（页面主体为绿色，箭头需一眼可辨）
-# 24 色不够时按确定性 HSL 序列继续扩展，仍避开绿系色相
-DEP_COLORS = ["#e63946", "#ff7a00", "#f7b500", "#ff3d9a", "#8b5cf6", "#2f7ff0",
-              "#f03e3e", "#ff9f1c", "#6d3bf5", "#00a6ff", "#d6246e", "#ff5722",
-              "#ff2d95", "#b517ff", "#4361ff", "#0091ff", "#ff6d00", "#ffd60a",
-              "#f20061", "#8338ec", "#1b6bff", "#e040fb", "#ff2e2e", "#ff8fab"]
-def dep_color_at(n):
-    """第 n 个候选色；与 gantt.html 的 depColorAt 完全一致"""
-    if n < len(DEP_COLORS):
-        return DEP_COLORS[n]
-    h = (n * 137.508 + 11) % 360
-    # 只允许 [0,70) 暖色与 (190,360) 冷色，避开黄绿/绿/青绿；奇偶交替保持暖冷花哨
-    if 70 <= h <= 190:
-        h = (h - 70) / 120 * 70 if n % 2 == 0 else 190 + (h - 70) / 120 * 170
-    r, g, b = colorsys.hls_to_rgb(h / 360.0, .55, .88)
-    return "#%02x%02x%02x" % tuple(int(v * 255 + .5) for v in (r, g, b))
-def dep_color_map(tasks):
-    """与 gantt.html 的 buildDepColorMap 一致：按(任务索引, deps 排序序号)全局依次发唯一颜色。
-    返回 {(owner, k): color}；同一种颜色只会分配给一对箭头。"""
-    m, used, n = {}, set(), 0
+# ===== 依赖/被依赖三角形配色代码：已全部注释停用（需求：去掉随机颜色的三角形） =====
+#ARROW_W = 10
+#DEP_COLORS = ["#e63946", "#ff7a00", "#f7b500", "#ff3d9a", "#8b5cf6", "#2f7ff0",
+#              "#f03e3e", "#ff9f1c", "#6d3bf5", "#00a6ff", "#d6246e", "#ff5722",
+#              "#ff2d95", "#b517ff", "#4361ff", "#0091ff", "#ff6d00", "#ffd60a",
+#              "#f20061", "#8338ec", "#1b6bff", "#e040fb", "#ff2e2e", "#ff8fab"]
+#def dep_color_at(n):
+#    if n < len(DEP_COLORS):
+#        return DEP_COLORS[n]
+#    h = (n * 137.508 + 11) % 360
+#    if 70 <= h <= 190:
+#        h = (h - 70) / 120 * 70 if n % 2 == 0 else 190 + (h - 70) / 120 * 170
+#    r, g, b = colorsys.hls_to_rgb(h / 360.0, .55, .88)
+#    return "#%02x%02x%02x" % tuple(int(v * 255 + .5) for v in (r, g, b))
+# ===== 依赖/被依赖三角形配色代码：注释结束 =====
+def _dep_objects(tasks):
+    """全局展平：[(obj, ai, ci, kind)]，顺序与 gantt.html 的 depObjects 完全一致。
+    所有 deps 都索引这个数组的下标，因此可跨父任务互相依赖。"""
+    out = []
     for i, t in enumerate(tasks):
-        for k, j in enumerate(dep_list(t, len(tasks))):
-            if j == i:
-                continue
-            c = dep_color_at(n); n += 1
-            while c in used:
-                c = dep_color_at(n); n += 1
-            used.add(c)
-            m[(i, k)] = c
-    return m
+        out.append((t, i, -1, "task"))
+        for ci, c in enumerate(_children(t)):
+            out.append((c, i, ci, "child"))
+    return out
+
+def _dep_pair_allowed(objs, self_i, j):
+    """排除自依赖与直系父子依赖（父子是从属关系，不存在依赖关系）。"""
+    if j == self_i or self_i < 0 or j < 0 or self_i >= len(objs) or j >= len(objs):
+        return False
+    a, b = objs[self_i], objs[j]
+    return not (a[1] == b[1] and a[3] != b[3])
+
+# ===== 依赖/被依赖三角形配色代码：已全部注释停用 =====
+#def dep_color_map(tasks):
+#    objs = _dep_objects(tasks)
+#    n_obj = len(objs)
+#    m, used, n = {}, set(), [0]
+#    def give(key, k):
+#        c = dep_color_at(n[0]); n[0] += 1
+#        while c in used:
+#            c = dep_color_at(n[0]); n[0] += 1
+#        used.add(c)
+#        m[(key, k)] = c
+#    for i, (t, ai, ci, kind) in enumerate(objs):
+#        for k, j in enumerate(dep_list(t, n_obj)):
+#            if _dep_pair_allowed(objs, i, j):
+#                give(i, k)
+#    return m
+# ===== 依赖/被依赖三角形配色代码：注释结束 =====
+
+def _children(t):
+    """子任务列表；兼容早期「字符串名称列表」，统一成 dict 任务对象"""
+    ch = t.get("children") if isinstance(t, dict) else None
+    return [c if isinstance(c, dict) else {"name": c} for c in (ch if isinstance(ch, list) else [])]
 def dep_list(t, n):
     """等价于网页 normalizeDeps：合法索引、排序后返回"""
     return sorted(j for j in (t.get("deps") or []) if isinstance(j, int) and 0 <= j < n)
 
-def _arrow_path(x, y, left, color):
-    """与 gantt.html 的 clip-path:path() 同一套 10x16 几何：Q 曲线把上下两个角削圆、尖端保持尖锐。
-    相对坐标平移到 (x,y)，生成绝对坐标 path（不依赖 transform，便于 SVG 预览/小窗解析）。"""
-    if left:
-        d = ("M %.1f %.1f L %.2f %.2f Q %.1f %.1f %.1f %.1f L %.1f %.1f "
-             "Q %.1f %.1f %.2f %.2f Z") % (
-                 x, y + 8, x + 6.88, y + 2.50, x + 10, y, x + 10, y + 4, x + 10, y + 12,
-                 x + 10, y + 16, x + 6.88, y + 13.50)
-    else:
-        d = ("M %.1f %.1f L %.2f %.2f Q %.1f %.1f %.1f %.1f L %.1f %.1f "
-             "Q %.1f %.1f %.2f %.2f Z") % (
-                 x + 10, y + 8, x + 3.12, y + 2.50, x, y, x, y + 4, x, y + 12,
-                 x, y + 16, x + 3.12, y + 13.50)
-    return '<path d="%s" fill="%s"/>' % (d, color)
+# ===== 依赖/被依赖三角形 path 生成代码：已全部注释停用 =====
+#def _arrow_path(x, y, left, color):
+#    if left:
+#        d = ("M %.1f %.1f L %.2f %.2f Q %.1f %.1f %.1f %.1f L %.1f %.1f "
+#             "Q %.1f %.1f %.2f %.2f Z") % (
+#                 x, y + 8, x + 6.88, y + 2.50, x + 10, y, x + 10, y + 4, x + 10, y + 12,
+#                 x + 10, y + 16, x + 6.88, y + 13.50)
+#    else:
+#        d = ("M %.1f %.1f L %.2f %.2f Q %.1f %.1f %.1f %.1f L %.1f %.1f "
+#             "Q %.1f %.1f %.2f %.2f Z") % (
+#                 x + 10, y + 8, x + 3.12, y + 2.50, x, y, x, y + 4, x, y + 12,
+#                 x, y + 16, x + 3.12, y + 13.50)
+#    return '<path d="%s" fill="%s"/>' % (d, color)
+# ===== 依赖/被依赖三角形 path 生成代码：注释结束 =====
 
 
 # ===== 数据驱动的原生 SVG 预览（全部在本文件内，不新增依赖、不新增脚本文件） =====
@@ -220,6 +246,17 @@ def _wrap_name(name, avail):
 def _row_height(t, name_w):
     return max(ROW, len(_wrap_name(t.get("name", ""), name_w - 22)) * 18 + 18)
 
+def _visible_rows(tasks):
+    """与 gantt.html visibleRows 完全一致：主任务行 + 展开时的子任务行 + 末尾 + 号行"""
+    out = []
+    for ai, t in enumerate(tasks):
+        out.append({"kind": "task", "ai": ai, "t": t})
+        if t.get("expanded"):
+            for ci, c in enumerate(_children(t)):
+                out.append({"kind": "child", "ai": ai, "ci": ci, "t": c})
+            out.append({"kind": "add", "ai": ai, "t": {}})
+    return out
+
 def _esc(s):
     return html.escape(str(s), quote=True)
 
@@ -246,9 +283,17 @@ def _lock_svg(cx, cy, locked):
             'stroke-width="1.6"/><path d="%s" fill="none" stroke="%s" stroke-width="1.6" '
             'stroke-linecap="round"/>' % (cx - 5, cy - 3.5, col, beam, col))
 
+def _fold_icon_svg(cx, cy, expanded):
+    """与网页 foldIconSvg 同一套 12x11 几何：同款深灰细线箭头，">" 形=折叠、"V" 形=展开"""
+    x, y = cx - 6, cy - 5.5
+    pts = (x + 2, y + 2.5, x + 5.5, y + 8, x + 9, y + 2.5) if expanded else \
+          (x + 2.5, y + 2, x + 8, y + 5.5, x + 2.5, y + 9)
+    return ('<path d="M %.1f %.1f L %.1f %.1f L %.1f %.1f" fill="none" stroke="#343434" '
+            'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>') % pts
+
 def _build_svg(obj, view):
     tasks = obj.get("tasks") or []
-    color_map = dep_color_map(tasks)        # 全局唯一配色，与网页 buildDepColorMap 一致
+    # color_map = dep_color_map(tasks)     # 依赖/被依赖三角形已停用
     name_w = int(obj.get("NAME_W") or 296)
     left_w = FIXED_L + name_w
     start, tl = _expand_timeline(obj)
@@ -264,11 +309,32 @@ def _build_svg(obj, view):
     except Exception: scroll_left = 0
     scroll_left = max(0, min(scroll_left, max(0, content_w - view_w)))
 
-    row_hs = [_row_height(t, name_w) for t in tasks]
+    vrows = _visible_rows(tasks)
+    def _rh(r):
+        if r["kind"] == "task":
+            return _row_height(r["t"], name_w)
+        if r["kind"] == "add":
+            return ADD_ROW
+        return SUB_ROW
+    row_hs = [_rh(r) for r in vrows]
     # 依赖阻塞：任一被依赖任务不是 ✔ 即成立（与网页 depBlocking 一致）
     # 只强制状态灰圈、锁住绿条，不参与锁色
-    dep_flags = [any(tasks[j].get("status") != "done" for j in dep_list(t, len(tasks)))
-                 for t in tasks]
+    # 全局展平数组是唯一作用域：主任务与所有子任务的 deps 都索引它
+    dep_objs = _dep_objects(tasks)
+    all_objs = [d[0] for d in dep_objs]
+    def _scope_of(r=None):
+        return all_objs
+    def _self_of(r):
+        for i, d in enumerate(dep_objs):
+            if d[1] == r["ai"] and d[3] == r["kind"] and (r["kind"] != "child" or d[2] == r["ci"]):
+                return i
+        return -1
+    def _dep_block(r):
+        scope = _scope_of(r)
+        si = _self_of(r)
+        return any(scope[j].get("status") != "done"
+                   for j in dep_list(r.get("t") or {}, len(scope))
+                   if _dep_pair_allowed(dep_objs, si, j))
     rows_h = sum(row_hs)
     pad_x, gy, title_y = 24, 46, 30
     rx = pad_x + left_w                      # 右侧可视区左边界（画布坐标）
@@ -292,7 +358,7 @@ def _build_svg(obj, view):
 
     # ---- 左列：表头 / 任务行 / 底部 + 号 ----
     x = pad_x
-    for i, (w, label) in enumerate([(NUM_L, "序号"), (64, "任务状态"), (name_w, "任务名称"), (40, "锁定")]):
+    for i, (w, label) in enumerate([(NUM_L, "序号"), (name_w, "任务名称"), (STATUS_L, "状态"), (LOCK_L, "锁定")]):
         out.append(_rect(x, gy, w, HEAD, C_HEAD))
         if label:
             out.append(_text(x + w / 2, gy + HEAD / 2, label, 12, C_INK, "middle", "600"))
@@ -301,30 +367,52 @@ def _build_svg(obj, view):
         x += w
     out.append(_line(pad_x, gy + HEAD, pad_x + left_w, gy + HEAD, C_GRID))
 
-    ry = rows_top
-    for i, t in enumerate(tasks):
-        rh = row_hs[i]
-        out.append(_line(pad_x, ry + rh, pad_x + left_w, ry + rh, "#e6e6e6"))
-        sx = pad_x + NUM_L + 32
-        # 与网页一致：依赖阻塞时状态圆圈强制显示灰色（显示层，不改 json 里的 status）
-        dep_block = dep_flags[i]
-        st = "gray" if dep_block else t.get("status")
+    def _status_svg(sx, cy, st):
         if st == "green":
-            out.append('<circle cx="%.1f" cy="%.1f" r="6" fill="#3fae5a"/>' % (sx, ry + rh / 2))
-        elif st == "done":
-            out.append(_text(sx, ry + rh / 2, "✔", 15, "#3fae5a", "middle", "700"))
+            return '<circle cx="%.1f" cy="%.1f" r="6" fill="#3fae5a"/>' % (sx, cy)
+        if st == "done":
+            return _text(sx, cy, "✔", 15, "#3fae5a", "middle", "700")
+        return '<circle cx="%.1f" cy="%.1f" r="6" fill="#bdbdbd"/>' % (sx, cy)
+
+    ry = rows_top
+    for vi, r in enumerate(vrows):
+        rh = row_hs[vi]
+        i, t, kind = r["ai"], r.get("t") or {}, r["kind"]
+        if kind != "task":
+            out.append(_rect(pad_x, ry, left_w, rh, C_SUB_BG))   # 子任务行淡灰底（与网页 .lrow.sub-row 一致）
+        out.append(_line(pad_x, ry + rh, pad_x + left_w, ry + rh, "#e6e6e6"))
+        name_r = pad_x + NUM_L + name_w          # 任务名称列右边界
+        lock_x = name_r + STATUS_L             # 状态列右边界，即锁定列左边界
+        # 子任务 + 号行：除「锁定」列右边线（rx 处贯穿全局的竖线）外，不画任何单元格边线
+        if kind != "add":
+            out.append(_line(pad_x + NUM_L, ry, pad_x + NUM_L, ry + rh, "#ededed"))
+            out.append(_line(name_r, ry, name_r, ry + rh, "#ededed"))
+            out.append(_line(lock_x, ry, lock_x, ry + rh, "#ededed"))
+        if kind == "task":
+            # 折叠符号：">" 向右=折叠，细线 "V" 形箭头=展开（与网页 fold-tri 一致）
+            out.append(_fold_icon_svg(pad_x + NUM_L + 12, ry + 18, bool(t.get("expanded"))))
+            sx = name_r + STATUS_L / 2
+            # 与网页一致：依赖阻塞时状态圆圈强制显示灰色（显示层，不改 json 里的 status）
+            st = "gray" if _dep_block(r) else t.get("status")
+            out.append(_status_svg(sx, ry + rh / 2, st))
+            out.append(_text(pad_x + NUM_L / 2, ry + rh / 2, str(i + 1), 11, "#666", "middle"))
+            # 与网页一致：手动锁定 / ✔ 完成态 二者任一成立即为绿色闭锁；依赖阻塞不参与锁色
+            locked = bool(t.get("locked")) or t.get("status") == "done"
+            out.append(_lock_svg(lock_x + LOCK_L / 2, ry + rh / 2, locked))
+            for k, ln in enumerate(_wrap_name(t.get("name", ""), name_w - 22 - 14)):
+                out.append(_text(pad_x + NUM_L + 26, ry + 18 + k * 18, ln, 12, C_INK))
+        elif kind == "child":
+            # 子任务：层级序号与名称同格（序号在前），另有状态圆与锁，与主任务同一套坐标
+            ci = r["ci"]
+            out.append(_text(pad_x + NUM_L + 26, ry + rh / 2, "%d.%d" % (i + 1, ci + 1), 11, "#666", "middle"))
+            out.append(_text(pad_x + NUM_L + 48, ry + rh / 2, str(t.get("name", "")), 12, C_INK))
+            st = "gray" if _dep_block(r) else t.get("status")
+            out.append(_status_svg(name_r + STATUS_L / 2, ry + rh / 2, st))
+            locked = bool(t.get("locked")) or t.get("status") == "done"
+            out.append(_lock_svg(lock_x + LOCK_L / 2, ry + rh / 2, locked))
         else:
-            out.append('<circle cx="%.1f" cy="%.1f" r="6" fill="#bdbdbd"/>' % (sx, ry + rh / 2))
-        out.append(_text(pad_x + NUM_L / 2, ry + rh / 2, str(i + 1), 11, "#666", "middle"))
-        out.append(_line(pad_x + NUM_L, ry, pad_x + NUM_L, ry + rh, "#ededed"))
-        out.append(_line(pad_x + 104, ry, pad_x + 104, ry + rh, "#ededed"))
-        lock_x = pad_x + 104 + name_w
-        out.append(_line(lock_x, ry, lock_x, ry + rh, "#ededed"))
-        # 与网页一致：手动锁定 / ✔ 完成态 二者任一成立即为绿色闭锁；依赖阻塞不参与锁色
-        locked = bool(t.get("locked")) or t.get("status") == "done"
-        out.append(_lock_svg(lock_x + 20, ry + rh / 2, locked))
-        for k, ln in enumerate(_wrap_name(t.get("name", ""), name_w - 22)):
-            out.append(_text(pad_x + 104 + 10, ry + 18 + k * 18, ln, 12, C_INK))
+            # 子任务 + 号按前四列（整张左表）居中（与网页 .lrow.add-row .child-add 绝对定位一致）
+            out.append(_text(pad_x + left_w / 2, ry + rh / 2, "+", 14, "#3fae5a", "middle", "700"))
         ry += rh
 
     out.append(_rect(pad_x, foot_top, left_w, FOOT, "#ffffff"))
@@ -382,15 +470,26 @@ def _build_svg(obj, view):
 
     ry = rows_top
     last = len(tl) - 1
-    for i, t in enumerate(tasks):
-        rh = row_hs[i]
+    for vi, r in enumerate(vrows):
+        rh = row_hs[vi]
+        if r["kind"] != "task":
+            g.append(_rect(ox, ry, content_w, rh, C_SUB_BG))     # 与网页 .trow.sub-trow 一致
         # 周日列底色：先于网格线/进度条绘制，整列纵向贯通（含前置回看列，起始格不染色）
-        for k, d in enumerate(axis_dates):
-            if k != PRE_DAYS and d.weekday() == 6:
-                g.append(_rect(PX(k), ry, COL, rh, C_SUNDAY))
-        for k in range(total_cols + PRE_DAYS):
-            g.append(_line(PX(k + 1), ry, PX(k + 1), ry + rh, "#e2e2e2", ' stroke-dasharray="1 2"'))
+        # 子任务行统一淡灰，不再叠周日浅蓝
+        if r["kind"] == "task":
+            for k, d in enumerate(axis_dates):
+                if k != PRE_DAYS and d.weekday() == 6:
+                    g.append(_rect(PX(k), ry, COL, rh, C_SUNDAY))
+        # 子任务 + 号行：不画日期单元格竖线（与网页 .trow.add-trow .day-bg i 一致）
+        if r["kind"] != "add":
+            for k in range(total_cols + PRE_DAYS):
+                g.append(_line(PX(k + 1), ry, PX(k + 1), ry + rh, "#e2e2e2", ' stroke-dasharray="1 2"'))
         g.append(_line(ox, ry + rh, ox + content_w, ry + rh, "#e6e6e6"))
+        if r["kind"] == "add":           # 只有 + 号行是空白网格
+            ry += rh
+            continue
+        i, t = r["ai"], r["t"]
+        scope, self_i = _scope_of(r), _self_of(r)
         planned = _clean_cols(t.get("bars"), last)
         actual = [c for c in _clean_cols(t.get("gbars"), last) if c in planned]
         max_planned = max(planned) if planned else -1
@@ -409,7 +508,7 @@ def _build_svg(obj, view):
         mid = ry + (rh - 16) / 2
         for s, e in _segments(planned):
             g.append(_rect(X(s), mid, (e - s + 1) * COL, 16, C_GRAY_BAR, ' rx="3"'))
-        locked = dep_flags[i] or t.get("status") == "gray"   # 灰态(含依赖阻塞)下实际条转深灰锁定色
+        locked = _dep_block(r) or t.get("status") == "gray"   # 灰态(含依赖阻塞)下实际条转深灰锁定色
         for s, e in _segments(actual):
             g.append(_rect(X(s), mid, (e - s + 1) * COL, 16,
                            C_LOCKED if locked else C_GREEN, ' rx="3"'))
@@ -418,27 +517,45 @@ def _build_svg(obj, view):
         end_col = red_end if red_on else (max(actual) if actual else -1)
         if end_col >= 0 and planned:
             g.append(_text(X(end_col) + COL / 2, mid + 8, "%.1f%%" % pct_val, 10, "#ffffff", "middle"))
-        # 依赖箭头：本任务在灰条最前面画向右半菱形(每个依赖一个)，被依赖任务在灰条末端同色向右半菱形
-        if max_planned >= 0:
-            od_all = dep_list(t, len(tasks))
-            od_valid = [j for j in od_all if j != i]
-            # 整组紧贴灰条前端左侧，按依赖顺序依次往右(后放)，不覆盖灰条
-            sx = X(min(planned))
-            front_base = sx - len(od_valid) * ARROW_W
-            ln = 0
-            for k, j in enumerate(od_all):
-                if j == i: continue
-                g.append(_arrow_path(front_base + ln * ARROW_W, mid, False, color_map[(i, k)]))
-                ln += 1
-            ex = X(max_planned + 1)
-            rn = 0
-            for oi, o in enumerate(tasks):
-                if oi == i: continue
-                od = dep_list(o, len(tasks))
-                if i not in od: continue
-                x = ex + rn * ARROW_W
-                g.append(_arrow_path(x, mid, False, color_map[(oi, od.index(i))]))
-                rn += 1
+        # 负责人：绿条最后一格之后一格；无绿条则灰条第一格。不加底色，直接压在单元格上
+        owner = t.get("owner") or ""
+        if owner:
+            oc = max(actual) + 1 if actual else (min(planned) if planned else -1)
+            if 0 <= oc <= last:
+                g.append(_text(X(oc) + COL / 2, mid + 8, owner, 10, "#333333", "middle", "600"))
+        # 「超期」：子任务灰条末端超过父任务灰条末端时，从父任务末格+1 起往后数，
+        # 落在本子任务灰条覆盖的第一个单元格上只加白色「超期」二字（不加任何底色，纯显示层）；
+        # 保证白字压在灰条上；父任务灰条加长到覆盖子任务末端后自动消失
+        if r["kind"] == "child" and max_planned >= 0:
+            pp = _clean_cols(tasks[i].get("bars"), last)
+            parent_end = max(pp) if pp else -1
+            if max_planned > parent_end:
+                od_col = next((c for c in range(parent_end + 1, max_planned + 1)
+                               if c in planned), -1)
+                if od_col >= 0:
+                    g.append(_text(X(od_col) + COL / 2, mid + 8,
+                                   "超期", 10, "#ffffff", "middle", "700"))
+        # ===== 依赖/被依赖三角形绘制代码：已全部注释停用（需求：去掉随机颜色的三角形） =====
+        #if max_planned >= 0:
+        #    od_all = dep_list(t, len(scope))
+        #    od_valid = [j for j in od_all if _dep_pair_allowed(dep_objs, self_i, j)]
+        #    front_base = X(min(planned)) - len(od_valid) * ARROW_W
+        #    ln = 0
+        #    for k, j in enumerate(od_all):
+        #        if not _dep_pair_allowed(dep_objs, self_i, j): continue
+        #        g.append(_arrow_path(front_base + ln * ARROW_W, mid, False,
+        #                             color_map.get((self_i, k), DEP_COLORS[0])))
+        #        ln += 1
+        #    ex = X(max_planned + 1)
+        #    rn = 0
+        #    for oi, o in enumerate(scope):
+        #        if not _dep_pair_allowed(dep_objs, oi, self_i): continue
+        #        od = dep_list(o, len(scope))
+        #        if self_i not in od: continue
+        #        g.append(_arrow_path(ex + rn * ARROW_W, mid, False,
+        #                             color_map.get((oi, od.index(self_i)), DEP_COLORS[0])))
+        #        rn += 1
+        # ===== 依赖/被依赖三角形绘制代码：注释结束 =====
         ry += rh
 
     # 行区内的蓝色虚线（钳制到可视区边线）
@@ -454,7 +571,7 @@ def _build_svg(obj, view):
                        ' stroke-dasharray="3 3" opacity="0.85"'))
     out.append('<g clip-path="url(#viewClip)">' + "".join(g) + '</g>')
 
-    # 左面板右边缘竖线（即「任务名称」单元格的右边线）：对应 gantt.html .left 的 border-right。
+    # 左面板右边缘竖线（即「锁定」单元格的右边线）：对应 gantt.html .left 的 border-right。
     # 放在裁切组之外，避免被 viewClip 裁掉半个线宽；纵向贯穿表头、任务行与底部 + 号行。
     out.append(_line(rx, gy, rx, hbar_top, C_GRID))
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-18T09:06:30.023Z",
+  "savedAt": "2026-12-21T07:38:06.960Z",
   "projectStart": "2026-12-18",
   "endDate": "2027-02-01",
   "segments": [
@@ -24,9 +24,38 @@
         2
       ],
       "gbars": [
-        1
+        1,
+        2
       ],
-      "lateStop": null
+      "lateStop": "2026-12-21",
+      "owner": "",
+      "children": [
+        {
+          "name": "子任务1",
+          "status": "green",
+          "locked": false,
+          "deps": [],
+          "bars": [
+            1,
+            2,
+            3
+          ],
+          "gbars": [],
+          "lateStop": null,
+          "owner": "tanren"
+        },
+        {
+          "name": "子任务2",
+          "status": "gray",
+          "locked": false,
+          "deps": [],
+          "bars": [],
+          "gbars": [],
+          "lateStop": null,
+          "owner": ""
+        }
+      ],
+      "expanded": true
     },
     {
       "code": "",
@@ -44,7 +73,10 @@
       "gbars": [
         1
       ],
-      "lateStop": null
+      "lateStop": null,
+      "owner": "",
+      "children": [],
+      "expanded": false
     },
     {
       "code": "",
@@ -62,7 +94,10 @@
       "gbars": [
         1
       ],
-      "lateStop": null
+      "lateStop": "2026-12-21",
+      "owner": "",
+      "children": [],
+      "expanded": false
     },
     {
       "code": "",
@@ -74,7 +109,8 @@
       "locked": false,
       "deps": [
         0,
-        2
+        2,
+        3
       ],
       "bars": [
         1,
@@ -83,7 +119,10 @@
       "gbars": [
         1
       ],
-      "lateStop": null
+      "lateStop": null,
+      "owner": "",
+      "children": [],
+      "expanded": false
     },
     {
       "code": "",
@@ -91,24 +130,54 @@
       "start": 0,
       "end": 65,
       "progress": 0.1,
-      "status": "gray",
+      "status": "green",
       "locked": false,
-      "deps": [
-        0,
-        1,
-        2,
-        3
-      ],
+      "deps": [],
       "bars": [
-        3,
-        4,
-        5
+        5,
+        6,
+        7,
+        8,
+        9
       ],
-      "gbars": [],
-      "lateStop": null
+      "gbars": [
+        5,
+        6
+      ],
+      "lateStop": null,
+      "owner": "薛达",
+      "children": [
+        {
+          "name": "子任务1",
+          "status": "gray",
+          "locked": true,
+          "deps": [],
+          "bars": [
+            5,
+            6
+          ],
+          "gbars": [],
+          "lateStop": null,
+          "owner": ""
+        },
+        {
+          "name": "子任务2",
+          "status": "gray",
+          "locked": true,
+          "deps": [],
+          "bars": [
+            8,
+            9
+          ],
+          "gbars": [],
+          "lateStop": null,
+          "owner": ""
+        }
+      ],
+      "expanded": true
     }
   ],
-  "selectedTask": 3,
+  "selectedTask": 4,
   "NAME_W": 150,
   "autoNameWidth": true,
   "deps": []

@@ -20,6 +20,9 @@
     --sunday:#ecf2f9;   /* 周日列：柔和浅蓝，仅作用于任务行区 */
     --col:34px;
     --row:36px;
+    --sub-bg:#f0f0f0;   /* 子任务行淡灰底，区别于父任务白底 */
+    --sub-row:25px;     /* 子任务行高 = 36px 的 7/10，左右两侧单元格共用 */
+    --add-row:15px;     /* 子任务 + 号行高 = 25px 再减 2/5（3/5） */
     --foot:18px;
   }
   *{box-sizing:border-box}
@@ -88,7 +91,34 @@
   /* 已移除选中行的浅蓝高亮：selectedTask 仅作内部交互状态，不再有视觉高亮 */
   .lc{height:100%;display:flex;align-items:center;justify-content:center;border-right:1px solid #ededed;font-size:12px;white-space:nowrap;overflow:hidden}
   .lc:last-child{border-right:none}
-  .lc.name{justify-content:flex-start;padding:2px 4px 2px 10px;align-items:stretch}
+  .lc.name{justify-content:flex-start;padding:2px 4px 2px 10px;align-items:stretch;position:relative}
+  /* 折叠符号：">" 形细线箭头=折叠子任务，"V" 形细箭头=展开子任务列表；同款深灰细线风格，名称框自动让位 */
+  .fold-tri{flex:none;align-self:flex-start;width:14px;height:18px;line-height:18px;text-align:center;color:#343434;cursor:pointer;user-select:none;margin-top:7px}
+  .fold-tri:hover{color:#333}
+  .fold-tri .fold-v{display:block;width:12px;height:11px;margin:3px auto 0}
+  .name-box{flex:1;min-width:0;position:relative;display:flex}
+  /* 子任务行 / 子任务列表末尾的 + 号行：行高、名称/状态/锁定等单元格一起减到 7/10，淡灰底整行统一 */
+  .lrow.sub-row{min-height:var(--sub-row)}
+  .lrow.add-row{min-height:var(--add-row)}
+  .lrow.sub-row .lc{background:var(--sub-bg)}
+  .lrow.sub-row .lc.name{padding-left:26px}
+  .trow.sub-trow .day-bg{background:var(--sub-bg)}
+  .trow.sub-trow .day-bg i.sunday{background:transparent}   /* 子任务行统一淡灰，不再叠周日浅蓝 */
+  /* 子任务 + 号行：除「锁定」列右边线（由 .left 的 border-right 贯穿提供）外，其余单元格边线统统不要 */
+  .lrow.add-row .lc{border-right:none}
+  .trow.add-trow .day-bg i{border-right:none}
+  /* + 号按前四列（整张左表）居中：绝对定位到 .lrow.add-row 的中线，脱离名称格的限制 */
+  .lrow.add-row{position:relative}
+  .lrow.add-row .lc.name{position:static;padding-left:0;padding-right:0}
+  .lrow.add-row .child-add{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:14px;line-height:15px}
+  /* 子任务层级序号（如 1.2）：与名称同一个单元格、位于名称前；单击弹「删除 / 依赖」 */
+  .child-num{flex:none;align-self:center;margin-right:6px;padding:2px 3px;border-radius:3px;color:#666;font-size:11px;cursor:pointer;user-select:none}
+  .child-num:hover{background:#eaf3fd;color:#2b6cb0}
+  .lrow.sub-row .lc.status-cell{cursor:pointer}
+  .child-input{flex:1;min-width:0;align-self:center;height:22px;padding:2px 4px;border:1px solid transparent;background:transparent;font-family:inherit;font-size:12px;color:var(--ink)}
+  .child-input:focus{outline:none;border-color:#333;background:#fff}
+  .child-add{align-self:center;cursor:pointer;color:#3fae5a;font-size:16px;font-weight:700;line-height:18px;width:20px;text-align:center}
+  .child-add:hover{color:#2e8b45}
   .rownum{color:#666;font-size:11px;display:flex;align-items:center;gap:3px}
   .pencil{color:#aaa;font-size:11px}
   .dot{width:12px;height:12px;border-radius:50%;background:#bdbdbd;cursor:pointer}
@@ -108,6 +138,14 @@
   .lc.status-cell:active{cursor:grabbing}
   .lrow.drag-src{opacity:.45}
   .drop-line{position:absolute;left:0;right:0;height:2px;background:var(--blue);z-index:40;pointer-events:none}
+  /* 依赖阻塞提示：点状态灰圈想变绿却被依赖挡住时，阻塞方整行高亮闪两次后恢复原本颜色。
+     用绝对定位覆盖层叠加半透明黄，不改行本身的背景，动画结束即原样 */
+  .dep-flash{position:relative}
+  /* 单次动画内明确亮两次（0暗→亮→暗→亮→暗）；重绘后用 --flash-delay 负偏移接续进度，不重新计数 */
+  .dep-flash::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:8;
+                    background:rgba(255,193,7,.55);opacity:0;
+                    animation:dep-blink .72s ease-in-out 1 both;animation-delay:var(--flash-delay,0s)}
+  @keyframes dep-blink{0%,100%{opacity:0}25%,75%{opacity:1}50%{opacity:0}}
   .foot-row{height:var(--foot);display:flex;border-top:1px solid var(--grid);align-items:center;justify-content:center}
   .foot-cell{width:40px;flex:none;display:flex;align-items:center;justify-content:center;border-right:1px solid #ededed}
   .foot-right{height:var(--foot);border-top:1px solid var(--grid)}
@@ -134,7 +172,7 @@
   .lock-menu{position:fixed;z-index:1150;min-width:92px;background:#fff;border:1px solid #cfcfcf;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:3px}
   .lock-menu button,.lock-menu .lm-dep{display:block;width:100%;padding:6px 12px;border:none;border-radius:3px;background:#fff;color:var(--ink);font-family:inherit;font-size:12px;text-align:center;cursor:pointer}
   .lock-menu button:hover,.lock-menu .lm-dep:hover{background:#eaf3fd;color:#2b6cb0}
-  .lock-menu button+button,.lock-menu button+.lm-dep{margin-top:2px}
+  .lock-menu button+button,.lock-menu button+.lm-dep,.lock-menu .lm-dep+.lm-dep{margin-top:2px}
   .lock-menu button:disabled,.lock-menu .lm-dep.lm-off{color:#bbb!important;background:#fff!important;cursor:default}
   .lm-dep{position:relative}
   .lm-dep::after{content:"\203A";float:right;color:#888}
@@ -143,6 +181,10 @@
   .lm-sub label:hover{background:#eaf3fd}
   .lm-sub input{margin:0;cursor:pointer}
   .lm-sub .lm-empty{padding:8px;font-size:12px;color:#999;text-align:center}
+  /* 序号菜单「负责人」项：右侧展开一个小输入框 */
+  .owner-sub{position:absolute;left:100%;top:-4px;z-index:1160;min-width:160px;background:#fff;border:1px solid #cfcfcf;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:6px}
+  .owner-sub input{width:100%;box-sizing:border-box;padding:5px 6px;border:1px solid #cfcfcf;border-radius:3px;font-family:inherit;font-size:12px;color:var(--ink)}
+  /* 「负责人」只留一个输入框，回车保存；不设保存按钮 */
   .rows-wrap{position:relative}
   .trow{height:var(--row);border-bottom:1px solid #e6e6e6;position:relative}
   .trow:last-child{border-bottom:none}
@@ -159,15 +201,17 @@
   .bar-late.flat-left{border-radius:0 3px 3px 0}
   /* 实际进度条最后一格上的百分数（绿色格数 / 灰色格数） */
   .bar-pct{position:absolute;height:16px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;white-space:nowrap;pointer-events:none;z-index:3;transform:translateX(-50%)}
-  /* 依赖箭头：菱形左右半面，高度与灰条相同；上下两角倒圆、尖端保持尖锐；成对同色，多个依次往后排 */
+  /* 负责人：绿条最后一格之后一格；无绿条则灰条第一格。不加底色，直接压在单元格上 */
+  .owner-tag{position:absolute;height:16px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:#333;white-space:nowrap;pointer-events:none;z-index:5}
+  /* 子任务灰条超出父任务灰条：从父任务末格+1 起往后数，在本子任务第一个灰条格用白字标「超期」，不加任何底色 */
+  .overdue{position:absolute;height:16px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;white-space:nowrap;pointer-events:none;z-index:5}
+  /* ===== 依赖/被依赖三角形：已全部注释停用（需求：去掉随机颜色的三角形） =====
   .dep-arrow{position:absolute;height:16px;width:10px;pointer-events:none;z-index:4}
-  /* path() 与 gantt.py 的 _arrow_path 用同一套 10x16 几何：Q 曲线把上下两个角削圆 */
-  /* 左右两个方向都做圆角（本任务与被依赖任务的箭头同样处理）；尖端保持尖锐 */
-  /* 前一行的 polygon 是不支持 path() 的浏览器降级方案 */
   .dep-arrow.left{clip-path:polygon(0 50%,100% 0,100% 100%);
                   clip-path:path("M 0 8 L 6.88 2.50 Q 10 0 10 4 L 10 12 Q 10 16 6.88 13.50 Z")}
   .dep-arrow.right{clip-path:polygon(0 0,100% 50%,0 100%);
                    clip-path:path("M 10 8 L 3.12 2.50 Q 0 0 0 4 L 0 12 Q 0 16 3.12 13.50 Z")}
+  ===== 依赖/被依赖三角形：注释结束 ===== */
   .today-line,.end-line{position:absolute;top:0;bottom:0;border-left:1px dashed var(--blue);pointer-events:none;z-index:6;opacity:.85}
   .today-badge,.end-badge{position:absolute;top:30px;transform:translateX(-50%);font-size:10px;color:var(--blue);background:#fff;padding:0 2px;z-index:30;pointer-events:none}
   .today-dot,.end-dot{position:absolute;top:23px;width:7px;height:7px;border-radius:50%;transform:translateX(-50%);z-index:30;pointer-events:none}
@@ -232,11 +276,14 @@
 (function(){
   "use strict";
   var COL = 34, ROW = 36;
+  var SUB_ROW = Math.round(ROW*0.7);        // 子任务单元格相对父任务减少 3/10 高度（36 → 25）
+  var ADD_ROW = Math.round(SUB_ROW*0.6);    // 子任务 + 号行再减 2/5（25 → 15）
   var PRE_DAYS = 5, PRE_W = PRE_DAYS*COL;   // 起始日期之前可往前回看的 5 天（只读展示列）
   var NAME_W = 296;                 // 任务名称列宽（右边线可拖动）
-  var NUM_W = 40;                   // 序号列宽（在任务状态列前）
+  var NUM_W = 40;                   // 序号列宽（在任务名称列前）
   var LOCK_W = 40;                  // 末尾锁定列宽
-  var FIXED_W = NUM_W + 64 + LOCK_W;       // 序号列 + 任务状态列 + 锁定列
+  var STATUS_W = LOCK_W;            // 状态列宽：与锁定列一致
+  var FIXED_W = NUM_W + STATUS_W + LOCK_W;   // 序号列 + 状态列 + 锁定列
 
   // ---- 时间轴模型 ----
   // projectStart: 项目开始日期(Date)，未选择时为 null
@@ -284,6 +331,109 @@
   }
 
   var tasks = [];   // 默认清空所有子任务
+  // ===== 子任务：内嵌 children 完整任务对象（与主任务同构），expanded 控制名称格折叠三角形方向 =====
+  // 子任务对象字段：name / status / locked / deps / bars / gbars / lateStop
+  // deps 索引的是「同一父任务的 children 数组」，与主任务的 tasks 绝对索引互不干扰
+  function childrenOf(t){ return Array.isArray(t.children) ? t.children : []; }
+  function isExpanded(t){ return !!t.expanded; }
+  // ===== 全局依赖模型 =====
+  // 主任务与所有子任务展平成同一个数组（顺序与可见行一致：主任务 i，紧跟它的全部子任务），
+  // 所有 deps 统一索引这个数组的下标。因此可以跨父任务互相依赖；
+  // + 号行不是任务，不参与。depAll() 是唯一作用域，主/子任务共用全部依赖逻辑。
+  function depObjects(){
+    var out=[];
+    tasks.forEach(function(t,i){
+      out.push({obj:t, ai:i, ci:-1, kind:"task"});
+      childrenOf(t).forEach(function(c,ci){ out.push({obj:c, ai:i, ci:ci, kind:"child"}); });
+    });
+    return out;
+  }
+  function depAll(){ return depObjects().map(function(d){ return d.obj; }); }
+  function depScope(){ return depAll(); }   // 保留旧签名；忽略 r，全部对象同一作用域
+  function depIndexOf(r){
+    var l=depObjects();
+    for(var i=0;i<l.length;i++)
+      if(l[i].ai===r.ai && l[i].kind===r.kind && (r.kind!=="child"||l[i].ci===r.ci)) return i;
+    return -1;
+  }
+  function depLabel(j){
+    var d=depObjects()[j];
+    return !d ? "" : (d.kind==="child" ? childLabel(d.ai,d.ci) : (d.ai+1)+".");
+  }
+  // 父任务与自己的子任务是直系从属关系，不是相互独立的关系 → 二者之间不建立依赖
+  function directParentChild(a,b){
+    var l=depObjects(), x=l[a], y=l[b];
+    return !!x && !!y && x.ai===y.ai && x.kind!==y.kind;
+  }
+  function depPairAllowed(self,j){ return j!==self && !directParentChild(self,j); }
+  // 依赖索引是全局下标，任务/子任务增删或重排都会改变它：按对象身份把旧下标映射到新下标
+  function snapshotDeps(){
+    var all=depAll();
+    return all.map(function(t){ return {obj:t, deps:normalizeDeps(t,all).slice()}; });
+  }
+  function remapDepsAfter(snap){
+    var all=depAll(), old=snap.map(function(s){ return s.obj; });
+    all.forEach(function(t,i){
+      for(var k=0;k<snap.length;k++){
+        if(snap[k].obj!==t) continue;
+        t.deps=snap[k].deps.map(function(j){ return old[j]===undefined ? -1 : all.indexOf(old[j]); })
+          .filter(function(j){ return j>=0 && depPairAllowed(i,j); })
+          .sort(function(a,b){ return a-b; });
+        break;
+      }
+    });
+  }
+  function sanitizeDeps(){
+    var all=depAll();
+    all.forEach(function(t,i){ t.deps=normalizeDeps(t,all).filter(function(j){ return depPairAllowed(i,j); }); });
+  }
+  // 遍历所有「可画进度条的对象」：主任务 + 各父任务下的子任务
+  function eachTaskObj(fn){ tasks.forEach(function(t){ fn(t); childrenOf(t).forEach(fn); }); }
+  function blankChild(ai,ci){
+    return {name:"子任务"+(ci+1), status:"gray", locked:false, deps:[], bars:[], gbars:[], lateStop:null, owner:""};
+  }
+  function childLabel(ai,ci){ return (ai+1)+"."+(ci+1); }
+  // 可见行模型（左表与右侧行区共用）：主任务行 + 展开时的子任务行 + 末尾 + 号行
+  // kind:"task"|"child"|"add"；ai=任务在 tasks 中的绝对索引；vi=可见行序号；ci=子任务序号
+  function visibleRows(){
+    var out=[];
+    tasks.forEach(function(t,ai){
+      out.push({kind:"task", ai:ai, t:t});
+      if(isExpanded(t)){
+        childrenOf(t).forEach(function(c,ci){ out.push({kind:"child", ai:ai, ci:ci, t:c}); });
+        out.push({kind:"add", ai:ai});
+      }
+    });
+    out.forEach(function(r,i){ r.vi=i; });
+    return out;
+  }
+  function viOfTask(ai){
+    var rows=visibleRows();
+    for(var i=0;i<rows.length;i++) if(rows[i].kind==="task" && rows[i].ai===ai) return i;
+    return -1;
+  }
+  function aiOfRow(vi){
+    var r=visibleRows()[vi];
+    return r ? r.ai : -1;
+  }
+  // 把"插入到第 vi 个可见行之前"换算成主任务的插入序号（拖动重排仍只作用于主任务）
+  function taskInsertAt(vi){
+    var rows=visibleRows(), n=0;
+    for(var i=0;i<Math.min(vi,rows.length);i++) if(rows[i].kind==="task") n++;
+    return n;
+  }
+  function toggleFold(ai){
+    var t=tasks[ai]; if(!t) return;
+    t.expanded=!isExpanded(t);
+    render();
+  }
+  function addChild(ai){
+    var t=tasks[ai]; if(!t) return;
+    if(!Array.isArray(t.children)) t.children=[];
+    t.children.push(blankChild(ai,t.children.length));
+    t.expanded=true;
+    render();
+  }
   var deps = [];
   var selectedTask = 0;
   var editingIdx = null;     // 当前处于编辑模式的任务名索引
@@ -294,6 +444,11 @@
   function pad(n){ return n < 10 ? "0"+n : ""+n; }
   function fmt(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
   function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+  // 折叠符号：同款深灰细线箭头，">" 形=折叠、"V" 形=展开（12x11 几何，与 gantt.py 的 _fold_icon_svg 一致）
+  function foldIconSvg(expanded){
+    var d=expanded ? "M2 2.5 L5.5 8 L9 2.5" : "M2.5 2 L8 5.5 L2.5 9";
+    return '<svg class="fold-v" viewBox="0 0 12 11" width="12" height="11"><path d="'+d+'" fill="none" stroke="#343434" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
   function totalCols(){ return timeline.length + (projectStart ? 1 : 0); } // 日期列 + 追加用的+号列
   // 当天蓝色虚线的水平位置（内容坐标，含前置回看列偏移 PRE_W）：
   // 今天 < 开始日期 → 开始日期格左边线；今天 = 开始日期 → 开始格中间；每过一天右移一格
@@ -395,14 +550,18 @@
     var btn=document.createElement("button"); btn.className="toast-undo"; btn.textContent="撤销";
     btn.onclick=function(){
       if(undoState){
-        var at=undoState.index;
-        tasks.forEach(function(x){   // 插回原位置，其余任务依赖索引整体后移
-          x.deps=normalizeDeps(x).map(function(i){return i>=at?i+1:i;});
-        });
-        undoState.task.deps=undoState.removedDeps;   // 记录的是删除前的坐标，正好等于恢复后的坐标
-        tasks.splice(at,0,undoState.task);
-        deps=undoState.deps;
-        selectedTask=at;
+        var u=undoState;
+        if(u.kind==="child"){
+          childrenOf(tasks[u.ai]).splice(u.ci,0,u.child);
+        } else {
+          var at=u.index;
+          tasks.splice(at,0,u.task);
+          deps=u.deps;
+          selectedTask=at;
+        }
+        // 用删除前的同一份快照对称还原：被删任务重新出现，指向它的依赖也一并回来
+        remapDepsAfter(u.depSnap || snapshotDeps());
+        sanitizeDeps();
         undoState=null;
       }
       clearToast(); render();
@@ -438,9 +597,11 @@
   }
   var rowHeights = [];
   function computeRowHeights(){
-    var avail = NAME_W - 22;
-    rowHeights = tasks.map(function(t){
-      var lines = textLines(t.name, avail);
+    var avail = NAME_W - 22 - 14;   // 名称框左侧让出折叠三角形的 14px
+    rowHeights = visibleRows().map(function(r){
+      if(r.kind==="add") return ADD_ROW;   // + 号行：子任务行高的 3/5
+      if(r.kind!=="task") return SUB_ROW;  // 子任务行：父任务行高的 7/10
+      var lines = textLines(r.t.name, avail);
       return Math.max(ROW, lines*18 + 18);
     });
   }
@@ -504,7 +665,9 @@
   function validDeps(arr,n){
     return Array.isArray(arr) ? arr.map(function(c){return +c;}).filter(function(c){return Number.isInteger(c)&&c>=0&&c<n;}) : [];
   }
-  function normalizeDeps(t){ return validDeps(t.deps, tasks.length).sort(function(a,b){return a-b;}); }
+  // scope 省略时为主任务数组 tasks；子任务传所属父任务的 children
+  function normalizeDeps(t,scope){ return validDeps(t.deps, (scope||depAll()).length).sort(function(a,b){return a-b;}); }
+  /* ===== 依赖/被依赖三角形配色代码：已全部注释停用 =====
   // 依赖箭头配色：高饱和的红/橙/黄/粉/紫/蓝，刻意避开绿色系（页面主体为绿色，箭头需一眼可辨）
   // 24 色不够时按确定性 HSL 序列继续扩展，仍避开绿系色相
   var DEP_COLORS=["#e63946","#ff7a00","#f7b500","#ff3d9a","#8b5cf6","#2f7ff0",
@@ -529,28 +692,29 @@
     if(h>=70 && h<=190) h=(n%2===0) ? (h-70)/120*70 : 190+(h-70)/120*170;
     return hslToHex(h,.88,.55);
   }
-  // 全局唯一分配：按(任务索引升序, 该任务 deps 排序后序号升序)给每一对依赖依次发一个没用过的颜色
-  // 同一颜色只会出现在一对箭头上（本任务前端 + 被依赖任务末端），其他任务再加依赖不会复用
+  // 全局唯一分配：按(展平数组下标, deps 排序序号)依次发一个没用过的颜色；
+  // 同一颜色只会出现在一对箭头上，其它任务/子任务再加依赖不会复用
   var DEP_COLOR_MAP={};
   function buildDepColorMap(){
     DEP_COLOR_MAP={};
-    var used={}, n=0;
-    tasks.forEach(function(t,i){
-      normalizeDeps(t).forEach(function(j,k){
-        if(j===i) return;
-        var c;
-        do { c=depColorAt(n++); } while(used[c]);
-        used[c]=true;
-        DEP_COLOR_MAP[i+":"+k]=c;
-      });
+    var used={}, n=0, all=depAll();
+    function give(key){
+      var c;
+      do { c=depColorAt(n++); } while(used[c]);
+      used[c]=true; DEP_COLOR_MAP[key]=c;
+    }
+    all.forEach(function(t,i){
+      normalizeDeps(t,all).forEach(function(j,k){ if(depPairAllowed(i,j)) give(i+":"+k); });
     });
   }
   function depColor(owner,k){ return DEP_COLOR_MAP[owner+":"+k] || DEP_COLORS[0]; }
-  // 因为依赖而锁定：任一被依赖的任务状态不是 ✔ 就阻塞
-  function depBlocking(t){
-    var d=normalizeDeps(t);
+  ===== 依赖/被依赖三角形配色代码：注释结束 ===== */
+  // 因为依赖而锁定：任一被依赖的任务状态不是 ✔ 就阻塞；scope 决定依赖索引指向哪个数组
+  function depBlocking(t,scope){
+    var sc=scope||depAll(), d=normalizeDeps(t,sc), self=sc.indexOf(t);
     for(var i=0;i<d.length;i++){
-      var x=tasks[d[i]];
+      if(!depPairAllowed(self,d[i])) continue;
+      var x=sc[d[i]];
       if(x && normalizeStatus(x.status)!=="done") return true;
     }
     return false;
@@ -563,8 +727,8 @@
   }
   // 依赖阻塞下状态圆圈强制显示灰色、不可切换；去掉依赖或所选依赖任务全部切成 ✔ 后自动恢复原状态
   // 纯显示层计算，不改写 t.status（解锁/点锁都不解除该约束）
-  function shownStatus(t){ return depBlocking(t) ? "gray" : normalizeStatus(t.status); }
-  function canSwitchStatus(t){ return !depBlocking(t); }
+  function shownStatus(t,scope){ return depBlocking(t,scope) ? "gray" : normalizeStatus(t.status); }
+  function canSwitchStatus(t,scope){ return !depBlocking(t,scope); }
 
   // ===== 状态格：单击切换 灰→绿→✔→灰 / 上下拖动重排任务 =====
   function normalizeStatus(s){ return (s==="green"||s==="done") ? s : "gray"; }
@@ -583,9 +747,58 @@
     e=clamp(e,-1,last);
     return (e>=maxPlanned+1) ? isoDay(timeline[e]) : null;
   }
-  function toggleStatus(idx){
-    var t=tasks[idx]; if(!t) return;
-    if(!canSwitchStatus(t)){ selectedTask=idx; render(); return; }  // 依赖阻塞：状态不可切换
+  // ===== 依赖阻塞提示：点状态灰圈想变绿但被依赖挡住时，高亮阻塞的依赖任务整行，闪两次后恢复 =====
+  var flashTimer=null, flashVis=[], flashStart=0;
+  function clearFlash(){
+    if(flashTimer){ clearTimeout(flashTimer); flashTimer=null; }
+    flashVis=[];
+    Array.prototype.forEach.call(document.querySelectorAll(".dep-flash"),function(e){ e.classList.remove("dep-flash"); });
+  }
+  // render() 会重建行 DOM（如名称框失焦的延迟重绘），重绘后按可见行序号补回高亮
+  function repaintFlash(){
+    if(!flashTimer || !flashVis.length) return;
+    var L=$("leftRows").querySelectorAll(".lrow"), R=$("rowsWrap").querySelectorAll(".trow"), els=[];
+    flashVis.forEach(function(vi){ if(L[vi]) els.push(L[vi]); if(R[vi]) els.push(R[vi]); });
+    if(!els.length) return;
+    void els[0].offsetWidth;        // 强制重排，重复点击时动画能重新播放
+    // 负 delay 让新建的行元素从当前动画进度继续，而不是从头再放一遍（避免多闪一下）
+    var d=-(Date.now()-flashStart);
+    els.forEach(function(e){
+      e.style.setProperty("--flash-delay", d+"ms");
+      e.classList.add("dep-flash");
+    });
+  }
+  function flashDepBlockers(t){
+    var scope=depScope(), self=scope.indexOf(t), objs=depObjects();
+    // 只高亮真正造成阻塞的依赖（状态不是 ✔ 的），这些才是需要用户去完成的任务
+    var blocking=normalizeDeps(t,scope).filter(function(j){
+      return depPairAllowed(self,j) && scope[j] && normalizeStatus(scope[j].status)!=="done";
+    });
+    if(!blocking.length) return;
+    // 需求1：被折叠在父任务下、当前不可见的依赖子任务，先展开其父任务让它显示出来
+    blocking.forEach(function(j){
+      var o=objs[j];
+      if(o && o.kind==="child" && !isExpanded(tasks[o.ai])) tasks[o.ai].expanded=true;
+    });
+    clearFlash();
+    // visibleRows() 是纯数据模型，展开后的 vi 现在就能算准（父任务 / 已展开子任务无需额外操作）
+    var rows=visibleRows(), vis=[];
+    blocking.forEach(function(j){
+      var o=objs[j]; if(!o) return;
+      for(var k=0;k<rows.length;k++){
+        if(rows[k].kind===o.kind && rows[k].ai===o.ai && (o.kind!=="child"||rows[k].ci===o.ci)){
+          vis.push(rows[k].vi); break;
+        }
+      }
+    });
+    flashVis=vis;
+    flashStart=Date.now();
+    flashTimer=setTimeout(clearFlash, 900);   // .72s 内亮两次，留余量后恢复原本颜色
+    render();                                 // render 末尾 repaintFlash() 自动给新 DOM 加高亮
+  }
+  function toggleStatus(t,scope){
+    if(!t) return;
+    if(!canSwitchStatus(t,scope)){ flashDepBlockers(t); return; }   // 依赖阻塞：状态不可切换，改为高亮依赖任务
     var next=nextStatus(normalizeStatus(t.status));
     if(next==="done") t.lateStop=freezeRedEnd(t);   // 冻结红段，之后不再随当天日期移动
     t.status=next;                                  // 退出完成态时 lateStop 交给 renderRows 按 100% 规则重算
@@ -597,6 +810,7 @@
     var ins = to>from ? to-1 : to;
     ins = clamp(ins,0,tasks.length-1);
     if(ins===from) return;
+    var snap=snapshotDeps();
     var t = tasks.splice(from,1)[0];
     tasks.splice(ins,0,t);
     function remap(i){
@@ -606,7 +820,7 @@
       return i;
     }
     deps = deps.map(function(d){ return {from:remap(d.from), to:remap(d.to)}; });
-    tasks.forEach(function(x){ x.deps=normalizeDeps(x).map(remap); });  // 任务级依赖索引同步重映射
+    remapDepsAfter(snap);   // 全局依赖下标随任务顺序变化同步重映射
     selectedTask = ins;
     render();
   }
@@ -644,8 +858,9 @@
       var line=$("dropLine"); if(line) line.remove();
       var rows=$("leftRows").querySelectorAll(".lrow");
       Array.prototype.forEach.call(rows,function(r){ r.classList.remove("drag-src"); });
-      if(!d.moved){ toggleStatus(d.idx); return; }   // 未达阈值 = 单击，切换 灰→绿→✔→灰
-      moveTask(d.idx, d.to===undefined ? dropIndexAt(e.clientY) : d.to);
+      var ai=aiOfRow(d.idx);                          // 拖动状态存的是可见行序号，换算回任务绝对索引
+      if(!d.moved){ toggleStatus(tasks[ai]); return; }  // 未达阈值 = 单击，切换 灰→绿→✔→灰
+      moveTask(ai, taskInsertAt(d.to===undefined ? dropIndexAt(e.clientY) : d.to));
     });
   }
   // ===== 任务名编辑：失焦后延后重绘，一次点击完成两段动作 =====
@@ -676,97 +891,138 @@
 
   function renderLeftHead(){
     var h=$("leftHead"); h.innerHTML="";
-    var spec=[[NUM_W,"序号",""],[64,"任务状态",""],[NAME_W,"任务名称",""],[LOCK_W,"锁定",""]];
+    var spec=[[NUM_W,"序号",""],[NAME_W,"任务名称",""],[STATUS_W,"状态",""],[LOCK_W,"锁定",""]];
     spec.forEach(function(s,ci){
       var d=document.createElement("div");
-      d.className="lh"+(ci===2?" name-col":""); d.style.width=s[0]+"px"; d.textContent=s[1];
+      d.className="lh"+(ci===1?" name-col":""); d.style.width=s[0]+"px"; d.textContent=s[1];
       h.appendChild(d);
     });
   }
 
   function renderLeft(){
     var box=$("leftRows"); box.innerHTML="";
-    tasks.forEach(function(t,idx){
+    visibleRows().forEach(function(r){
+      var idx=r.ai, vi=r.vi, t=r.t;
       var row=document.createElement("div");
-      row.className="lrow";
-      row.style.height = rowHeights[idx]+"px";
-      row.onclick=function(){ selectedTask=idx; render(); };
-      var spec=[[NUM_W],[64],[NAME_W],[LOCK_W]];
+      row.className="lrow"+(r.kind==="task"?"":" sub-row "+r.kind+"-row");
+      row.style.height = rowHeights[vi]+"px";
+      if(r.kind==="task") row.onclick=function(){ selectedTask=idx; render(); };
+      var spec=[[NUM_W],[NAME_W],[STATUS_W],[LOCK_W]];   // 序号 / 任务名称 / 状态 / 锁定
       spec.forEach(function(s,ci){
         var c=document.createElement("div");
-        c.className="lc"+(ci===2?" name":"")+(ci===0?" rowno-cell":"")+(ci===3?" lock-cell":"");
+        c.className="lc"+(ci===1?" name":"")+(r.kind==="task"&&ci===0?" rowno-cell":"")+((r.kind==="task"||r.kind==="child")&&ci===3?" lock-cell":"");
         c.style.width=s[0]+"px";
+        // + 号行：只有名称列放「添加子任务」，其余三列留空，保证左右两侧逐行对齐
+        if(r.kind==="add"){
+          if(ci===1){
+            var add=document.createElement("span"); add.className="child-add";
+            add.textContent="+"; add.title="添加子任务";
+            add.onclick=function(e){ e.stopPropagation(); addChild(idx); };
+            c.appendChild(add);
+          }
+          row.appendChild(c); return;
+        }
+        // 子任务行与主任务行共用下面四列逻辑，差异只在 ci 分支内的 r.kind 判断
+        var scope=depScope(r);
         if(ci===0){
-          (function(idx){
-            var rn=document.createElement("span"); rn.className="rownum"; rn.textContent=""+(idx+1);
-            c.appendChild(rn);
-            c.onclick=function(e){ e.stopPropagation(); openNumMenu(idx); };
-          })(idx);
-        } else if(ci===1){
-          (function(idx){
-            c.classList.add("status-cell");
-            var st=shownStatus(tasks[idx]);
-            var dot=document.createElement("div"); dot.className="dot"+(st==="green"?" green":(st==="done"?" done":""));
-<!--            dot.title="单击切换 灰→绿→✔→灰；按住上下拖动可调整任务顺序";-->
-            // 仅当该任务有依赖时，悬停状态格列出依赖任务的序号
-            var dl=normalizeDeps(tasks[idx]);
-            if(dl.length){
-              c.title="依赖任务"+(dl[0]+1)+dl.slice(1).map(function(i){return "，任务"+(i+1);}).join("");
-            }
-            c.onmousedown=function(e){
-              if(e.button!==0) return;
-              rowDrag={idx:idx, startY:e.clientY, moved:false, to:undefined};
-              document.body.style.userSelect="none";
-              var old=$("dropLine"); if(old) old.remove();
-              var line=document.createElement("div"); line.className="drop-line"; line.id="dropLine";
-              $("leftRows").appendChild(line);
-              e.stopPropagation();
-            };
-            c.onclick=function(e){ e.stopPropagation(); };
-            c.appendChild(dot);
-          })(idx);
+          // 子任务的序号放在名称单元格内（名称前面），此格留空
+          if(r.kind==="task"){
+            (function(idx){
+              var rn=document.createElement("span"); rn.className="rownum"; rn.textContent=""+(idx+1);
+              c.appendChild(rn);
+              c.onclick=function(e){ e.stopPropagation(); openNumMenu(idx,false,vi); };
+            })(idx);
+          }
         } else if(ci===2){
-          (function(idx){
-            var ta=document.createElement("textarea");
-            ta.className="name-input"; ta.value=t.name; ta.rows=1; ta.spellcheck=false;
-            ta.style.height = rowHeights[idx]+"px";
-            function grow(){
-              ta.style.height="auto";
-              ta.style.height=Math.max(rowHeights[idx],ta.scrollHeight)+"px";
+          (function(t,scope){
+            c.classList.add("status-cell");
+            var st=shownStatus(t,scope);
+            var dot=document.createElement("div"); dot.className="dot"+(st==="green"?" green":(st==="done"?" done":""));
+            // 仅当该任务有依赖时，悬停状态格列出依赖任务的序号
+            var dl=normalizeDeps(t,scope);
+            if(dl.length){
+              c.title="依赖"+dl.map(function(j){return depLabel(j);}).join("，");
             }
-            ta.onfocus=function(){
-              editingIdx=idx;
-              ta.classList.add("editing");
-              c.classList.add("editing");
-              var row=c.parentNode; if(row) row.classList.add("editing");
-              selectedTask=idx;
-              grow();
-            };
-            ta.onclick=function(e){ e.stopPropagation(); };
-            ta.oninput=grow;
-            ta.onblur=function(){
-              editingIdx=null;
-              ta.classList.remove("editing");
-              c.classList.remove("editing");
-              var row=c.parentNode; if(row) row.classList.remove("editing");
-              tasks[idx].name=ta.value;
-              fitNameWidth();
-              applyNameWidth();
-              computeRowHeights();
-              measureRowHeights();
-              applyRowHeights();
-              scheduleBlurRender();   // 不立即 render，避免吞掉本次点击
-            };
-            c.appendChild(ta);
-          })(idx);
+            if(r.kind==="task"){
+              c.onmousedown=function(e){
+                if(e.button!==0) return;
+                rowDrag={idx:vi, startY:e.clientY, moved:false, to:undefined};
+                document.body.style.userSelect="none";
+                var old=$("dropLine"); if(old) old.remove();
+                var line=document.createElement("div"); line.className="drop-line"; line.id="dropLine";
+                $("leftRows").appendChild(line);
+                e.stopPropagation();
+              };
+              c.onclick=function(e){ e.stopPropagation(); };
+            } else {
+              c.onclick=function(e){ e.stopPropagation(); toggleStatus(t,scope); };
+            }
+            c.appendChild(dot);
+          })(t,scope);
+        } else if(ci===1){
+          if(r.kind==="child"){
+            (function(){
+              var num=document.createElement("span"); num.className="child-num";
+              num.textContent=childLabel(idx,r.ci); num.title="删除 / 依赖";
+              num.onclick=function(e){ e.stopPropagation(); openRowMenu(r,false); };
+              var inp=document.createElement("input"); inp.className="child-input"; inp.type="text";
+              inp.value=t.name||""; inp.spellcheck=false;
+              inp.onclick=function(e){ e.stopPropagation(); };
+              inp.onkeydown=function(e){ if(e.key==="Enter") inp.blur(); };
+              inp.onblur=function(){ t.name=inp.value; };
+              c.appendChild(num); c.appendChild(inp);
+            })();
+          } else {
+            (function(idx){
+              var ta=document.createElement("textarea");
+              ta.className="name-input"; ta.value=t.name; ta.rows=1; ta.spellcheck=false;
+              ta.style.height = rowHeights[vi]+"px";
+              function grow(){
+                ta.style.height="auto";
+                ta.style.height=Math.max(rowHeights[vi],ta.scrollHeight)+"px";
+              }
+              ta.onfocus=function(){
+                editingIdx=vi;
+                ta.classList.add("editing");
+                c.classList.add("editing");
+                var row=c.parentNode; if(row) row.classList.add("editing");
+                selectedTask=idx;
+                grow();
+              };
+              ta.onclick=function(e){ e.stopPropagation(); };
+              ta.oninput=grow;
+              ta.onblur=function(){
+                editingIdx=null;
+                ta.classList.remove("editing");
+                c.classList.remove("editing");
+                var row=c.parentNode; if(row) row.classList.remove("editing");
+                tasks[idx].name=ta.value;
+                fitNameWidth();
+                applyNameWidth();
+                computeRowHeights();
+                measureRowHeights();
+                applyRowHeights();
+                scheduleBlurRender();   // 不立即 render，避免吞掉本次点击
+              };
+              // 折叠符号：">" 形 / "V" 形同款深灰细线箭头（与 gantt.py 的 _fold_icon_svg 同几何）
+              var tri=document.createElement("span");
+              tri.className="fold-tri"+(isExpanded(t)?" down":"");
+              tri.innerHTML=foldIconSvg(isExpanded(t));
+              tri.title=isExpanded(t)?"折叠子任务":"展开子任务";
+              tri.onclick=function(e){ e.stopPropagation(); toggleFold(idx); };
+              var nb=document.createElement("div"); nb.className="name-box";
+              nb.appendChild(ta);
+              c.appendChild(tri); c.appendChild(nb);
+            })(idx);
+          }
         } else if(ci===3){
-          (function(idx){
-            var t=tasks[idx], done=normalizeStatus(t.status)==="done";
+          (function(t){
+            var done=normalizeStatus(t.status)==="done";
             var locked=isLockLocked(t);
             if(done) c.classList.add("disabled");
             c.innerHTML=lockSvg(locked);
-            c.onclick=function(e){ e.stopPropagation(); if(!done) toggleLock(idx); };
-          })(idx);
+            c.onclick=function(e){ e.stopPropagation(); if(!done) toggleLock(t); };
+          })(t);
         }
         row.appendChild(c);
       });
@@ -815,11 +1071,11 @@
         .filter(function(c,i,a){ return c>=0 && c<=maxCol && a.indexOf(c)===i; })
         .sort(function(a,b){ return a-b; });
     }
-    tasks.forEach(function(t){
+    eachTaskObj(function(t){
       t.bars=shiftArr(barCols(t));
       t.gbars=shiftArr(gBarCols(t)).filter(function(c){ return t.bars.indexOf(c)>=0; });
-      t.start=clamp((+t.start||0)+delta,0,maxCol);          // 遗留索引字段同步偏移
-      t.end=clamp((+t.end||0)+delta,t.start,maxCol);
+      if(typeof t.start==="number") t.start=clamp(t.start+delta,0,maxCol);   // 遗留索引字段同步偏移
+      if(typeof t.end==="number") t.end=clamp(t.end+delta,t.start||0,maxCol);
       if(t.lateStop && indexOfDate(t.lateStop)<0) t.lateStop=null;
     });
     render();
@@ -867,9 +1123,9 @@
     buildTimeline();
     if(endDate && endIndex()<0) endDate=null; // 截止日期被移出则一并清除
     var maxCol = Math.max(0, totalCols()-2);  // 最后一个日期格索引（不含 + 号）
-    tasks.forEach(function(t){
-      t.start = clamp(t.start,0,maxCol);
-      t.end = clamp(t.end,t.start,maxCol);
+    eachTaskObj(function(t){
+      if(typeof t.start==="number") t.start = clamp(t.start,0,maxCol);
+      if(typeof t.end==="number") t.end = clamp(t.end,t.start||0,maxCol);
       t.bars = barCols(t).filter(function(c){ return c>=0 && c<=maxCol; });   // 被移出的日期列不残留条
       t.gbars = greenCols(t,maxCol);   // 截断后同步收敛到剩余灰格范围
       if(t.lateStop && indexOfDate(t.lateStop)<0) t.lateStop=null;  // 冻结日被移出则清除
@@ -904,46 +1160,65 @@
       var depsKept=deps.filter(function(x){return x.from!==idx && x.to!==idx;}).map(function(x){
         return {from:x.from>idx?x.from-1:x.from, to:x.to>idx?x.to-1:x.to};
       });
-      // 先按删除前的长度做索引重映射，避免 splice 后校验边界把高位索引误丢
-      var preLen=tasks.length;
-      var remapped=tasks.map(function(x,k){
-        var d=validDeps(x.deps,preLen);
-        return k===idx ? d : d.filter(function(i){return i!==idx;}).map(function(i){return i>idx?i-1:i;});
-      });
-      undoState={index:idx, task:removed, deps:depsCopy, removedDeps:remapped[idx]};
+      // 全局依赖下标按对象身份重映射；同一份删除前快照供撤销对称还原
+      var snap=snapshotDeps();
+      undoState={index:idx, task:removed, deps:depsCopy, depSnap:snap};
       tasks.splice(idx,1);
       deps=depsKept;
-      tasks.forEach(function(x,k){ x.deps=remapped[k<idx?k:k+1]; });
+      remapDepsAfter(snap);
       selectedTask=clamp(selectedTask,0,tasks.length-1);
       render();
       showUndoToast(removedName);
     });
   }
-  // ===== 序号列菜单：删除 / 依赖，悬停依赖展开任务多选列表 =====
-  function openNumMenu(idx, showSub){
+  // ===== 序号菜单（主任务点序号列、子任务点名称前的层级序号）：删除 / 依赖 / 负责人 =====
+  function viOfRow(r){
+    var rows=visibleRows();
+    for(var i=0;i<rows.length;i++){
+      if(rows[i].kind===r.kind && rows[i].ai===r.ai && (r.kind!=="child"||rows[i].ci===r.ci)) return i;
+    }
+    return -1;
+  }
+  function rowRef(r){ return {kind:r.kind, ai:r.ai, ci:r.ci, vi:viOfRow(r)}; }
+  function openNumMenu(idx, showSub, vi){
+    var r={kind:"task",ai:idx,vi:(vi===undefined?viOfTask(idx):vi)};
+    openRowMenu(r,showSub);
+  }
+  function openRowMenu(r, showSub){
     closeNumMenu();
-    var cell=document.querySelectorAll("#leftRows .lc.rowno-cell")[idx];
+    var lrow=document.querySelectorAll("#leftRows .lrow")[r.vi===undefined?viOfRow(r):r.vi];
+    var cell=lrow ? lrow.querySelector(r.kind==="child"?".child-num":".lc.rowno-cell") : null;
     if(!cell) return;
-    var t=tasks[idx], done=normalizeStatus(t.status)==="done";
+    var t=r.kind==="child" ? (childrenOf(tasks[r.ai])[r.ci]||{}) : tasks[r.ai];
+    if(!t) return;
+    var scope=depScope(), self=depIndexOf(r);
+    var done=normalizeStatus(t.status)==="done";
     var m=document.createElement("div"); m.className="lock-menu num-menu"; m.id="numMenu";
     var bDel=document.createElement("button"); bDel.textContent="删除";
-    bDel.onclick=function(e){ e.stopPropagation(); closeNumMenu(); deleteTask(idx); };
+    bDel.onclick=function(e){
+      e.stopPropagation(); closeNumMenu();
+      if(r.kind==="child") deleteChild(r.ai,r.ci); else deleteTask(r.ai);
+    };
     var bDep=document.createElement("div"); bDep.className="lm-dep"; bDep.textContent="依赖";
     var sub=null;
+    // 子窗口挂在选项内部（绝对定位到右侧），因此 mouseleave 只在鼠标离开「选项+子窗口」整体时触发，
+    // 移进子窗口内部勾选不会误关；离开后自动收起，下次悬停可重新展开
+    function closeSub(){ if(sub){ sub.remove(); sub=null; } }
     function openSub(){
       if(sub) return;
       sub=document.createElement("div"); sub.className="lm-sub";
-      var chosen=normalizeDeps(t);
-      for(var j=0;j<tasks.length;j++){
-        if(j===idx) continue;                       // 不能依赖自己
+      var chosen=normalizeDeps(t,scope);
+      // 可选项 = 全局所有任务对象，排除自己与直系父/子任务
+      for(var j=0;j<scope.length;j++){
+        if(!depPairAllowed(self,j)) continue;
         (function(j){
           var lab=document.createElement("label");
           var cb=document.createElement("input"); cb.type="checkbox";
           cb.checked=chosen.indexOf(j)>=0;
           cb.disabled=done;
-          cb.onchange=function(e){ e.stopPropagation(); toggleDep(idx,j); };
+          cb.onchange=function(e){ e.stopPropagation(); toggleDepOf(r,j); };
           var nm=document.createElement("span");
-          nm.textContent=(j+1)+". "+(tasks[j].name||"未命名");
+          nm.textContent=depLabel(j)+" "+(scope[j].name||"未命名");
           lab.appendChild(cb); lab.appendChild(nm);
           sub.appendChild(lab);
         })(j);
@@ -957,29 +1232,69 @@
       if(br.right+180>window.innerWidth){ sub.style.left="auto"; sub.style.right="100%"; }
     }
     bDep.onmouseenter=openSub;
+    bDep.onmouseleave=closeSub;
     bDep.onclick=function(e){ e.stopPropagation(); openSub(); };
     if(done) bDep.classList.add("lm-off");
-    m.appendChild(bDel); m.appendChild(bDep);
+    // 「负责人」：主任务与子任务共用，右侧展开输入框，回车保存写回 t.owner；鼠标移开自动收起
+    var bOwner=document.createElement("div"); bOwner.className="lm-dep lm-owner"; bOwner.textContent="负责人";
+    var osub=null;
+    function closeOwner(){ if(osub){ osub.remove(); osub=null; } }
+    function openOwner(){
+      if(osub){ osub.querySelector("input").focus(); return; }
+      osub=document.createElement("div"); osub.className="owner-sub";
+      var inp=document.createElement("input"); inp.type="text"; inp.value=t.owner||""; inp.placeholder="输入负责人";
+      function save(){
+        var v=inp.value.trim();
+        if(v) t.owner=v; else delete t.owner;
+        closeNumMenu(); render();
+      }
+      inp.onkeydown=function(e){ if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); save(); } };
+      inp.onmousedown=function(e){ e.stopPropagation(); };
+      osub.appendChild(inp);
+      bOwner.appendChild(osub);
+      var br=bOwner.getBoundingClientRect();
+      if(br.right+180>window.innerWidth){ osub.style.left="auto"; osub.style.right="100%"; }
+      inp.focus(); inp.select();
+    }
+    bOwner.onmouseenter=openOwner;
+    bOwner.onmouseleave=closeOwner;
+    bOwner.onclick=function(e){ e.stopPropagation(); openOwner(); };
+    m.appendChild(bDel); m.appendChild(bDep); m.appendChild(bOwner);
     document.body.appendChild(m);
-    var r=cell.getBoundingClientRect();
-    m.style.left = Math.max(4, Math.min(r.left, window.innerWidth-m.offsetWidth-8))+"px";
-    m.style.top  = Math.max(4, Math.min(r.bottom, window.innerHeight-m.offsetHeight-8))+"px";
+    var cr=cell.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(cr.left, window.innerWidth-m.offsetWidth-8))+"px";
+    m.style.top  = Math.max(4, Math.min(cr.bottom, window.innerHeight-m.offsetHeight-8))+"px";
     if(showSub && !done) openSub();
   }
-  // 勾选/取消一个依赖任务：重绘让锁色立即响应，再按原位置重开菜单保持展开，便于多选
-  function toggleDep(idx, depIdx){
-    var t=tasks[idx]; if(!t) return;
+  // 勾选/取消一个依赖：重绘让锁色立即响应，再按原位置重开菜单保持展开，便于多选
+  function toggleDepOf(r, depIdx){
+    var t=r.kind==="child" ? childrenOf(tasks[r.ai])[r.ci] : tasks[r.ai];
+    if(!t) return;
     if(normalizeStatus(t.status)==="done") return;
-    var d=normalizeDeps(t), p=d.indexOf(depIdx);
+    var scope=depScope();
+    var d=normalizeDeps(t,scope), p=d.indexOf(depIdx);
     if(p>=0) d.splice(p,1); else d.push(depIdx);
     d.sort(function(a,b){return a-b;});
     t.deps=d;
     render();
-    openNumMenu(idx,true);
+    openRowMenu(rowRef(r),true);
+  }
+  // 删除子任务：同父其余子任务的依赖索引按删除前长度重映射，支持 15 秒撤销
+  function deleteChild(ai,ci){
+    var p=tasks[ai]; if(!p) return;
+    var ch=childrenOf(p), c=ch[ci]; if(!c) return;
+    askConfirm(c.name,function(){
+      var snap=snapshotDeps();
+      undoState={kind:"child",ai:ai,ci:ci,child:c,depSnap:snap};
+      ch.splice(ci,1);
+      remapDepsAfter(snap);
+      render();
+      showUndoToast(c.name);
+    });
   }
   // ===== 锁定列：单击切换锁定/解锁，不弹菜单 =====
-  function toggleLock(idx){
-    var t=tasks[idx]; if(!t) return;
+  function toggleLock(t){
+    if(!t) return;
     if(normalizeStatus(t.status)==="done") return;   // ✔ 态：不可点、不可变
     // 绿锁→解锁(灰态下编辑计划灰条是允许的)；灰锁→手动锁定。不清 deps：
     // 依赖约束独立，只锁绿条与状态切换，必须去掉依赖或依赖任务全变 ✔ 才解除
@@ -1093,7 +1408,7 @@
   function gBarCols(t){ return Array.isArray(t.gbars) ? t.gbars : []; }  // 绿色实际进度条
   // 显示状态圆圈决定哪一层可编辑：绿 → gbars 可编辑、bars 只读；灰 → bars 可编辑、gbars 只读(深灰)
   // 依赖阻塞时 shownStatus 强制灰，因此只能编辑计划灰条，绿条(实际进度)被依赖限制住
-  function activeBarKey(t){ var s=shownStatus(t); return s==="green" ? "gbars" : (s==="gray" ? "bars" : null); }
+  function activeBarKey(t,scope){ var s=shownStatus(t,scope); return s==="green" ? "gbars" : (s==="gray" ? "bars" : null); }
   function cleanBarCols(arr,last){
     return (Array.isArray(arr)?arr:[]).filter(function(c){ return Number.isInteger(c) && c>=0 && c<=last; }).slice();
   }
@@ -1132,43 +1447,44 @@
     a.sort(function(x,y){return x-y;});
     return a;
   }
-  function toggleBar(idx, col){
-    var t=tasks[idx]; if(!t) return;
+  // 主任务与子任务共用：所有判定只依赖任务对象 t 的字段，scope 决定依赖索引指向哪个数组
+  function toggleBar(t, col, scope){
+    if(!t) return;
     var last=maxDateCol();
     if(col<0 || col>last) return;
-    if(isLockLocked(t)){ selectedTask=idx; render(); return; }   // 锁绿色(或✔态)：该行进度条只读
-    var key=activeBarKey(t);
-    if(!key){ selectedTask=idx; render(); return; }   // ✔ 完成态：该行所有进度条只读
+    if(isLockLocked(t)){ render(); return; }        // 锁绿色(或✔态)：该行进度条只读
+    var key=activeBarKey(t,scope);
+    if(!key){ render(); return; }                   // ✔ 完成态：该行所有进度条只读
     // 依赖的核心约束：绿条(实际进度)不可编辑；灰条(计划)不受影响
-    if(key==="gbars" && depBlocking(t)){ selectedTask=idx; render(); return; }
+    if(key==="gbars" && depBlocking(t,scope)){ render(); return; }
     var allowed=cleanBarCols(barCols(t),last);
     // 绿色实际条只能出现在灰色计划条上：点计划范围外的列不生成绿条
-    if(key==="gbars" && allowed.indexOf(col)<0){ selectedTask=idx; render(); return; }
+    if(key==="gbars" && allowed.indexOf(col)<0){ render(); return; }
     // 灰条不允许从中间打断：一串连续灰条只有首格和末格可以被取消
     if(key==="bars" && allowed.indexOf(col)>=0){
       // 归档灰态下显深灰的实际进度条会锁定它下面的计划灰格：有实际条覆盖的格不可取消
-      if(greenCols(t,last).indexOf(col)>=0){ selectedTask=idx; render(); return; }
+      if(greenCols(t,last).indexOf(col)>=0){ render(); return; }
       var removable=false;
       barSegments(allowed).forEach(function(g){
         if(col>=g.start && col<=g.end && (col===g.start || col===g.end)) removable=true;
       });
-      if(!removable){ selectedTask=idx; render(); return; }
+      if(!removable){ render(); return; }
     }
     t[key]=toggleBarCols(t[key], col, last);
     t.gbars=greenCols(t,last);          // 补齐/删除后统一收敛，绿格始终不越出灰格
-    selectedTask=idx;
     render();
   }
 
   function renderRows(){
-    buildDepColorMap();   // 每次渲染按当前 tasks/deps 重建全局唯一配色表
+    // buildDepColorMap();   // 依赖/被依赖三角形已停用，配色表不再构建
     var wrap=$("rowsWrap"); wrap.innerHTML="";
-    tasks.forEach(function(t,idx){
+    visibleRows().forEach(function(r){
+      var idx=r.ai, vi=r.vi, t=r.t;
       var row=document.createElement("div");
-      row.className="trow";
+      row.className="trow"+(r.kind==="task"?"":" sub-trow"+(r.kind==="add"?" add-trow":""));
       row.style.width=((totalCols()+PRE_DAYS)*COL)+"px";
-      row.style.height=rowHeights[idx]+"px";
-      var mid=(rowHeights[idx]-16)/2;
+      row.style.height=rowHeights[vi]+"px";
+      var mid=(rowHeights[vi]-16)/2;
       var bg=document.createElement("div"); bg.className="day-bg";
       for(var i=0;i<totalCols()+PRE_DAYS;i++){
         var gi=document.createElement("i");
@@ -1176,6 +1492,9 @@
         bg.appendChild(gi);
       }
       row.appendChild(bg);
+      // + 号行：只保留日期网格；子任务行与主任务行共用下面整套进度条绘制/点击逻辑
+      if(r.kind==="add"){ wrap.appendChild(row); return; }
+      var scope=depScope(r);
 
       // 三层条：灰计划条 → 绿色实际条(手动) → 自动延期红段(随当天虚线) → 百分数
       var last=maxDateCol();
@@ -1209,13 +1528,14 @@
         row.appendChild(bar);
       }
       barSegments(planned).forEach(function(g){ drawSeg(g.start,g.end,"bar-planned"); });
-      var locked=(shownStatus(t)==="gray");   // 灰态(含依赖阻塞)下实际条转深灰锁定色；✔ 完成态保持绿色
+      var locked=(shownStatus(t,scope)==="gray");   // 灰态(含依赖阻塞)下实际条转深灰锁定色；✔ 完成态保持绿色
       var segs=barSegments(actual);
       var join=redOn && segs.some(function(g){ return g.end===redStart-1; });  // 绿段与红段紧贴
       segs.forEach(function(g){
         drawSeg(g.start,g.end,"bar-actual"+(locked?" locked":"")+((redOn&&g.end===redStart-1)?" flat-right":""));
       });
       if(redOn) drawSeg(redStart,redEnd,"bar-late"+(join?" flat-left":""));
+      /* ===== 依赖/被依赖三角形绘制代码：已全部注释停用（需求：去掉随机颜色的三角形） =====
       // ===== 依赖箭头：本任务在灰条最前面画向右箭头(每个依赖一个)，被依赖任务在灰条末端画同色向右箭头 =====
       var endX=(maxPlanned+1+PRE_DAYS)*COL;
       function drawArrow(x,color,dir){
@@ -1225,26 +1545,47 @@
         row.appendChild(a);
       }
       if(maxPlanned>=0){
-        // 本任务：整组紧贴灰条前端左侧，按依赖顺序依次往右(后放)，最后一个右边缘正好对齐灰条第一格
-        var depAll=normalizeDeps(t);
-        var depValid=depAll.filter(function(j){ return j!==idx; });
+        // 本行：整组紧贴灰条前端左侧，按依赖顺序依次往右(后放)，最后一个右边缘正好对齐灰条第一格
+        // deps 统一索引全局展平数组，配色查同一张全局唯一表
+        var self=depIndexOf(r);
+        var depList=normalizeDeps(t,scope);
+        var depValid=depList.filter(function(j){ return depPairAllowed(self,j); });
         var startX=(Math.min.apply(null,planned)+PRE_DAYS)*COL;
         var frontBase=startX-depValid.length*ARROW_W;
         var ln=0;
-        depAll.forEach(function(j,k){
-          if(j===idx) return;
-          drawArrow(frontBase+ln*ARROW_W, depColor(idx,k), "right");
+        depList.forEach(function(j,k){
+          if(!depPairAllowed(self,j)) return;
+          drawArrow(frontBase+ln*ARROW_W, depColor(self,k), "right");
           ln++;
         });
-        // 被依赖任务：仍在灰条末端之后依次后放，同色向右
+        // 被依赖方：在灰条末端之后依次后放，同色向右（全局反查，可跨父任务）
         var rn=0;
-        tasks.forEach(function(o,i){
-          if(i===idx) return;
-          var k=normalizeDeps(o).indexOf(idx);
+        scope.forEach(function(o,i2){
+          if(!depPairAllowed(i2,self)) return;
+          var k=normalizeDeps(o,scope).indexOf(self);
           if(k<0) return;
-          drawArrow(endX+rn*ARROW_W, depColor(i,k), "right");
+          drawArrow(endX+rn*ARROW_W, depColor(i2,k), "right");
           rn++;
         });
+      }
+      ===== 依赖/被依赖三角形绘制代码：注释结束 ===== */
+      // 「超期」：子任务灰条末端超过父任务灰条末端时，从父任务末格+1 起往后数，
+      // 落在本子任务灰条覆盖的第一个单元格上标白字（纯显示层，不落盘）；
+      // 保证白字压在灰条上看得清；父任务灰条加长到覆盖子任务末端后自动消失
+      if(r.kind==="child" && maxPlanned>=0){
+        var pp=tasks[idx] ? cleanBarCols(barCols(tasks[idx]),last) : [];
+        var parentEnd=pp.length ? Math.max.apply(null,pp) : -1;
+        if(maxPlanned>parentEnd){
+          var odCol=-1;
+          for(var c=parentEnd+1;c<=maxPlanned;c++){ if(planned.indexOf(c)>=0){ odCol=c; break; } }
+          if(odCol>=0){
+            var od=document.createElement("div"); od.className="overdue";
+            od.style.left=((odCol+PRE_DAYS)*COL)+"px";
+            od.style.width=COL+"px"; od.style.top=mid+"px";
+            od.textContent="超期";
+            row.appendChild(od);
+          }
+        }
       }
       // 百分数：分子只算计划范围内绿色格（断格与自动延期红格都不计）
       // 有自动延期红段时锚定红段末端，否则落在绿色实际条最后一格
@@ -1258,12 +1599,24 @@
         row.appendChild(pct);
       }
 
+      // 负责人：绿条最后一格之后一格；无绿条则灰条第一格。不加底色，直接压在单元格上
+      if(t.owner){
+        var oc = actual.length ? Math.max.apply(null,actual)+1 : (planned.length ? Math.min.apply(null,planned) : -1);
+        if(oc>=0 && oc<=last){
+          var otag=document.createElement("div"); otag.className="owner-tag";
+          otag.style.left=((oc+PRE_DAYS)*COL)+"px";
+          otag.style.width=COL+"px"; otag.style.top=mid+"px";
+          otag.textContent=t.owner;
+          row.appendChild(otag);
+        }
+      }
+
       row.onclick=function(e){
         var col=Math.floor((e.clientX-row.getBoundingClientRect().left)/COL)-PRE_DAYS;  // 内容列 → timeline 索引
         // 自动延期红段是纯日期驱动的只读层：落在红段区域的点击不编辑任何一层，
         // 否则灰态会补长计划条把红段挤掉、绿态会补齐绿格达 100% 而意外冻结红段
         if(redOn && col>=redStart && col<=redEnd){ selectedTask=idx; render(); return; }
-        if(col>=0 && col<=maxDateCol()) toggleBar(idx,col);  // 由状态圆圈决定编辑哪一层
+        if(col>=0 && col<=maxDateCol()){ selectedTask=idx; toggleBar(t,col,scope); }  // 由状态圆圈决定编辑哪一层
         else { selectedTask=idx; render(); }
       };
       wrap.appendChild(row);
@@ -1282,7 +1635,7 @@
   function applyNameWidth(){
     var leftW = FIXED_W + NAME_W;
     var lp = $("leftPanel"); if(lp) lp.style.width = leftW+"px";
-    var rz = $("colResizer"); if(rz) rz.style.left = (leftW - LOCK_W)+"px";  // 任务名列右边界，不是左表最右
+    var rz = $("colResizer"); if(rz) rz.style.left = (NUM_W + NAME_W)+"px";  // 任务名称列右边界（序号之后），不是左表最右
     Array.prototype.forEach.call(
       document.querySelectorAll("#leftHead .lh.name-col, #leftRows .lc.name"),
       function(el){ el.style.width = NAME_W+"px"; }
@@ -1431,9 +1784,17 @@
       segments: segments.map(function(s){ return {unit:s.unit, count:s.count}; }),
       tasks: tasks.map(function(t){
         return {code:t.code, name:t.name, start:t.start, end:t.end, progress:t.progress,
-                status:normalizeStatus(t.status), locked:!!t.locked, deps:normalizeDeps(t), bars:barCols(t),
+                status:normalizeStatus(t.status), locked:!!t.locked, deps:normalizeDeps(t,depAll()), bars:barCols(t),
                 gbars:gBarCols(t).filter(function(c){ return barCols(t).indexOf(c)>=0; }),
-                lateStop:t.lateStop||null};
+                lateStop:t.lateStop||null, owner:t.owner||"",
+                // 子任务与主任务同构：状态/锁定/依赖/计划条/实际条/红段冻结日/负责人都持久化
+                children:childrenOf(t).map(function(c){
+                  return {name:c.name||"", status:normalizeStatus(c.status), locked:!!c.locked,
+                          deps:normalizeDeps(c,depAll()), bars:barCols(c),
+                          gbars:gBarCols(c).filter(function(x){ return barCols(c).indexOf(x)>=0; }),
+                          lateStop:c.lateStop||null, owner:c.owner||""};
+                }),
+                expanded:isExpanded(t)};
       }),
       selectedTask: selectedTask,
       NAME_W: NAME_W,
@@ -1461,10 +1822,28 @@
               progress:(typeof t.progress==="number"?t.progress:0), status:normalizeStatus(t.status),
               locked:!!t.locked, deps:[],
               bars:b, gbars:validCols(t.gbars).filter(function(c){return b.indexOf(c)>=0;}),
-              lateStop:(typeof t.lateStop==="string" && /^\d{4}-\d{2}-\d{2}$/.test(t.lateStop))?t.lateStop:null};
+              lateStop:(typeof t.lateStop==="string" && /^\d{4}-\d{2}-\d{2}$/.test(t.lateStop))?t.lateStop:null,
+              owner:(typeof t.owner==="string"?t.owner:""),
+              children:(Array.isArray(t.children)?t.children:[]).map(function(c){
+                var b=validCols(c&&c.bars);
+                return {name:(c&&c.name)||"", status:normalizeStatus(c&&c.status), locked:!!(c&&c.locked),
+                        deps:[], bars:b,
+                        gbars:validCols(c&&c.gbars).filter(function(x){return b.indexOf(x)>=0;}),
+                        lateStop:(c&&typeof c.lateStop==="string" && /^\d{4}-\d{2}-\d{2}$/.test(c.lateStop))?c.lateStop:null,
+                        owner:(c&&typeof c.owner==="string")?c.owner:""};
+              }),
+              expanded:!!t.expanded};
     }) : [];
     var rawTasks = Array.isArray(s.tasks) ? s.tasks : [];
-    tasks.forEach(function(x,i){ x.deps=validDeps(rawTasks[i] && rawTasks[i].deps, tasks.length).filter(function(j){return j!==i;}); });
+    var all=depAll(), n=all.length;
+    all.forEach(function(x,i){
+      var d, raw;
+      var o=depObjects()[i];
+      if(o.kind==="task"){ d=x; raw=rawTasks[o.ai]||{}; }
+      else { d=x; raw=(Array.isArray(rawTasks[o.ai]&&rawTasks[o.ai].children)?rawTasks[o.ai].children:[])[o.ci]||{}; }
+      d.deps=validDeps(raw.deps,n).filter(function(j){return j!==i;}).sort(function(a,b){return a-b;});
+    });
+    sanitizeDeps();   // 去掉自依赖与直系父子依赖
     deps = Array.isArray(s.deps) ? s.deps.map(function(x){return {from:x.from,to:x.to};}) : [];
     selectedTask = clamp(+s.selectedTask||0, 0, Math.max(0,tasks.length-1));
     if(typeof s.NAME_W==="number") NAME_W=s.NAME_W;
@@ -1571,6 +1950,7 @@
       syncHBar();
     }
     positionTodayFloat(); // 放到最后：此时左列宽度已确定，axis 屏幕位置准确
+    repaintFlash();       // 任何重绘都会毁掉行 DOM，按可见行序号补回依赖高亮
   }
   bindResizer();
   bindHBar();
