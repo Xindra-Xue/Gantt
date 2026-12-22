@@ -52,19 +52,19 @@
 
 ### 2.1 延期
 
-![](imgs\\141d714bd4305fea81ec0a76e7afb54950181a2e.png)
+![](imgs/141d714bd4305fea81ec0a76e7afb54950181a2e.png)
 
 ### 2.2 超期
 
-![](imgs\\bd31e76a2c16f1227a9de19c2afd66058ed669c8.png)
+![](imgs/bd31e76a2c16f1227a9de19c2afd66058ed669c8.png)
 
 ### 2.3 依赖高亮
 
-![](imgs\\e61df0737b7be53d9b6c810ab17d5716db8cf172.png)
+![](imgs/e61df0737b7be53d9b6c810ab17d5716db8cf172.png)
 
 ### 2.4 进度百分比
 
-![](imgs\\4baa126b7c807ff306258471826ce2069cffcc77.png)
+![](imgs/4baa126b7c807ff306258471826ce2069cffcc77.png)
 
 ## 3. 安装步骤
 
