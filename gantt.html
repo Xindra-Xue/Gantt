@@ -132,7 +132,7 @@
   .lock-icon{width:16px;height:16px;display:block;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .lock-icon.locked{stroke:#3fae5a}
   .lock-icon.unlocked{stroke:#9a9a9a}
-  /* 状态格：单击切换灰/绿，按住上下拖动可重排子任务 */
+  /* 状态格：单击切换灰/绿，按住上下拖动可重排主任务 / 当前子任务列表内的子任务 */
   #leftRows{position:relative}
   .lc.status-cell{cursor:grab;user-select:none}
   .lc.status-cell:active{cursor:grabbing}
@@ -824,6 +824,48 @@
     selectedTask = ins;
     render();
   }
+  // 子任务只在「当前父任务的子任务列表」内上下拖动，不能拖出该列表或跨父任务。
+  // 可见行里该父任务的块是 task / child… / add，允许落点 = [首个 child 行, add 行]（add 行之前即插到末尾）
+  function childDropRange(ai){
+    var rows=visibleRows(), lo=-1, hi=-1;
+    rows.forEach(function(r,i){
+      if(r.ai!==ai) return;
+      if(r.kind==="child" && lo<0) lo=i;
+      if(r.kind==="add") hi=i;
+    });
+    if(lo<0) lo=0;
+    if(hi<0) hi=lo;
+    return {lo:lo,hi:hi};
+  }
+  function clampChildDrop(di,d){
+    var rg=childDropRange(d.ai);
+    return clamp(di,rg.lo,rg.hi);
+  }
+  // 把 from 位置的子任务插入到「当前第 to 个之前」，与 moveTask 同语义
+  function moveChild(ai,from,to){
+    var p=tasks[ai]; if(!p) return;
+    var ch=childrenOf(p);
+    if(from<0 || from>=ch.length) return;
+    var ins = to>from ? to-1 : to;
+    ins=clamp(ins,0,ch.length-1);
+    if(ins===from) return;
+    var snap=snapshotDeps();            // 展平数组顺序会随子任务顺序变化，先按对象身份留快照
+    var c=ch.splice(from,1)[0];
+    ch.splice(ins,0,c);
+    remapDepsAfter(snap);               // 所有 deps 下标按对象身份同步重映射，依赖不会错位
+    render();
+  }
+  // 状态格 mousedown：主任务与子任务共用；抬起时按是否移动决定「切状态」还是「重排」
+  function startRowDrag(e,r,vi){
+    if(e.button!==0) return;
+    rowDrag={idx:vi,startY:e.clientY,moved:false,to:undefined,
+             kind:r.kind,ai:r.ai,ci:(r.kind==="child"?r.ci:-1)};
+    document.body.style.userSelect="none";
+    var old=$("dropLine"); if(old) old.remove();
+    var line=document.createElement("div"); line.className="drop-line"; line.id="dropLine";
+    $("leftRows").appendChild(line);
+    e.stopPropagation();
+  }
   // 鼠标 Y 对应的插入位置（按各任务实际行高累加，按行中线判定）
   function dropIndexAt(clientY){
     var box=$("leftRows"); if(!box) return 0;
@@ -848,6 +890,7 @@
       var rows=$("leftRows").querySelectorAll(".lrow");
       Array.prototype.forEach.call(rows,function(r,i){ r.classList.toggle("drag-src",i===rowDrag.idx); });
       var di=dropIndexAt(e.clientY), line=$("dropLine");
+      if(rowDrag.kind==="child") di=clampChildDrop(di,rowDrag);   // 子任务落点限制在所属子任务列表内
       if(line){ line.style.display="block"; line.style.top=dropLineTop(di)+"px"; }
       rowDrag.to=di;
     });
@@ -858,9 +901,18 @@
       var line=$("dropLine"); if(line) line.remove();
       var rows=$("leftRows").querySelectorAll(".lrow");
       Array.prototype.forEach.call(rows,function(r){ r.classList.remove("drag-src"); });
-      var ai=aiOfRow(d.idx);                          // 拖动状态存的是可见行序号，换算回任务绝对索引
-      if(!d.moved){ toggleStatus(tasks[ai]); return; }  // 未达阈值 = 单击，切换 灰→绿→✔→灰
-      moveTask(ai, taskInsertAt(d.to===undefined ? dropIndexAt(e.clientY) : d.to));
+      if(!d.moved){                                   // 未达阈值 = 单击，切换 灰→绿→✔→灰（父子一致）
+        var r0=visibleRows()[d.idx];
+        toggleStatus(r0 && r0.t ? r0.t : tasks[d.ai]);
+        return;
+      }
+      var to=d.to===undefined ? dropIndexAt(e.clientY) : d.to;
+      if(d.kind==="child"){
+        var rg=childDropRange(d.ai);
+        moveChild(d.ai, d.ci, clampChildDrop(to,d)-rg.lo);   // 可见行落点 → 子任务数组插入序号
+      } else {
+        moveTask(aiOfRow(d.idx), taskInsertAt(to));           // 拖动状态存的是可见行序号，换算回任务绝对索引
+      }
     });
   }
   // ===== 任务名编辑：失焦后延后重绘，一次点击完成两段动作 =====
@@ -943,20 +995,9 @@
             if(dl.length){
               c.title="依赖"+dl.map(function(j){return depLabel(j);}).join("，");
             }
-            if(r.kind==="task"){
-              c.onmousedown=function(e){
-                if(e.button!==0) return;
-                rowDrag={idx:vi, startY:e.clientY, moved:false, to:undefined};
-                document.body.style.userSelect="none";
-                var old=$("dropLine"); if(old) old.remove();
-                var line=document.createElement("div"); line.className="drop-line"; line.id="dropLine";
-                $("leftRows").appendChild(line);
-                e.stopPropagation();
-              };
-              c.onclick=function(e){ e.stopPropagation(); };
-            } else {
-              c.onclick=function(e){ e.stopPropagation(); toggleStatus(t,scope); };
-            }
+            // 主任务与子任务都支持「按住状态格上下拖动排序」；单击切换状态由 mouseup 统一处理
+            c.onmousedown=function(e){ startRowDrag(e,r,vi); };
+            c.onclick=function(e){ e.stopPropagation(); };
             c.appendChild(dot);
           })(t,scope);
         } else if(ci===1){
