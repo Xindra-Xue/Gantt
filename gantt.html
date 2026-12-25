@@ -27,7 +27,7 @@
   }
   *{box-sizing:border-box}
   body{margin:0;font-family:"Microsoft YaHei",Arial,sans-serif;color:var(--ink);background:#fff}
-  .head-row{display:flex;align-items:center;justify-content:space-between;margin:18px 24px 6px;max-width:1280px}
+  .head-row{display:flex;align-items:center;justify-content:space-between;margin:18px 24px 6px}
   .head-row h1{font-size:18px;font-weight:600;margin:0}
   /* 表格右上角「更新到文件」：常驻绿色、随时可点，每次点击都写 gantt.json + gantt.svg */
   .update-btn{padding:6px 14px;border:1px solid var(--green);border-radius:4px;background:var(--green);color:#fff;
@@ -37,7 +37,8 @@
   .update-btn:active,.update-btn.pressed{background:#2f9a61;border-color:#2f9a61;
               box-shadow:inset 0 2px 4px rgba(0,0,0,.18)}
   .tip{margin:0 24px 14px;font-size:12px;color:#777;line-height:1.7}
-  .gantt{display:flex;position:relative;margin:0 24px 30px;border:1px solid var(--grid);width:calc(100% - 48px);max-width:1280px;min-width:820px}
+  /* 不再限最大宽度：表格总长度（最右侧边线）随浏览器窗口变宽而自适应延伸 */
+  .gantt{display:flex;position:relative;margin:0 24px 30px;border:1px solid var(--grid);width:calc(100% - 48px);min-width:820px}
   .left{width:400px;flex:none;border-right:1px solid var(--grid);background:#fff}
   .right-col{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
   .scroll-area{flex:1 1 auto;min-width:0;overflow:hidden;scrollbar-width:none}
@@ -150,7 +151,8 @@
   .foot-cell{width:40px;flex:none;display:flex;align-items:center;justify-content:center;border-right:1px solid #ededed}
   .foot-right{height:var(--foot);border-top:1px solid var(--grid)}
   .minus-box{display:inline-flex;width:13px;height:13px;border:1px solid #999;align-items:center;justify-content:center;margin-right:6px;font-size:11px;line-height:1;color:#555}
-  .right{flex:none;position:relative;width:max-content}
+  /* 内容比窗口窄时，右侧面板至少铺满可视区，让表头/行区延伸到表格最右边线 */
+  .right{flex:none;position:relative;width:max-content;min-width:100%}
   .axis{height:56px;border-bottom:1px solid var(--grid);background:var(--head);position:relative}
   .month-line{height:28px;display:flex;border-bottom:1px solid var(--grid);background:var(--head)}
   .day-line{height:28px;display:flex;background:var(--head)}
@@ -438,6 +440,7 @@
   var selectedTask = 0;
   var editingIdx = null;     // 当前处于编辑模式的任务名索引
   var rowDrag = null;        // 状态格上下拖动重排的临时状态
+  var planDrag = null, planDragSuppressClick = false;   // Ctrl+拖动灰条平移计划日期
 
   function $(id){ return document.getElementById(id); }
   function dateAt(i){ return timeline[i]; }
@@ -1516,6 +1519,49 @@
     render();
   }
 
+  // ===== Ctrl + 拖动灰条：整体平移计划日期，绿条随灰条一起移动 =====
+  // 触发条件：状态圆圈为灰、未锁定、按住 Ctrl、且鼠标按在灰色计划条上；
+  // 往前/往后均可拖，位移按整列取整，并钳在 [0, 最后一个日期格] 内。
+  function startPlanDrag(e,t,scope,row){
+    if(!e.ctrlKey || e.button!==0 || planDrag) return false;
+    if(shownStatus(t,scope)!=="gray" || isLockLocked(t)) return false;
+    var last=maxDateCol();
+    var planned=cleanBarCols(barCols(t),last);
+    if(!planned.length) return false;
+    var col=Math.floor((e.clientX-row.getBoundingClientRect().left)/COL)-PRE_DAYS;
+    if(planned.indexOf(col)<0) return false;              // 必须按在灰条上，而不是日期空白格
+    planDrag={t:t,startX:e.clientX,delta:0,moved:false,
+              bars:planned,gbars:greenCols(t,last),
+              lo:Math.min.apply(null,planned),hi:Math.max.apply(null,planned),last:last};
+    document.body.style.userSelect="none";
+    document.body.style.cursor="ew-resize";
+    // 屏蔽行区拖拽平移（bindPanScroll 监听 scrollArea 的 mousedown），并阻止后续 click 误改进度格
+    e.stopPropagation(); e.preventDefault();
+    return true;
+  }
+  function bindPlanDrag(){
+    document.addEventListener("mousemove",function(e){
+      if(!planDrag) return;
+      var p=planDrag;
+      var d=clamp(Math.round((e.clientX-p.startX)/COL), -p.lo, p.last-p.hi);
+      if(d===p.delta) return;
+      p.delta=d; p.moved=true;
+      p.t.bars=p.bars.map(function(c){ return c+d; });    // 灰条整体平移
+      p.t.gbars=p.gbars.map(function(c){ return c+d; });  // 绿条同步平移，始终贴在灰条上
+      render();
+    });
+    document.addEventListener("mouseup",function(){
+      if(!planDrag) return;
+      var moved=planDrag.moved;
+      planDrag=null;
+      document.body.style.userSelect=""; document.body.style.cursor="";
+      if(moved){                        // 吞掉 mouseup 之后紧跟的 click
+        planDragSuppressClick=true;
+        setTimeout(function(){ planDragSuppressClick=false; },0);
+      }
+    });
+  }
+
   function renderRows(){
     // buildDepColorMap();   // 依赖/被依赖三角形已停用，配色表不再构建
     var wrap=$("rowsWrap"); wrap.innerHTML="";
@@ -1652,7 +1698,10 @@
         }
       }
 
+      // Ctrl + 按住灰条拖动：整体平移计划日期（绿条同步），而非单击编辑某一格
+      row.onmousedown=function(e){ startPlanDrag(e,t,scope,row); };
       row.onclick=function(e){
+        if(planDragSuppressClick){ planDragSuppressClick=false; return; }
         var col=Math.floor((e.clientX-row.getBoundingClientRect().left)/COL)-PRE_DAYS;  // 内容列 → timeline 索引
         // 自动延期红段是纯日期驱动的只读层：落在红段区域的点击不编辑任何一层，
         // 否则灰态会补长计划条把红段挤掉、绿态会补齐绿格达 100% 而意外冻结红段
@@ -1997,6 +2046,7 @@
   bindHBar();
   bindPanScroll();
   bindRowDrag();
+  bindPlanDrag();
   buildTimeline();
   render();   // 初始渲染不写文件
   // 打开页面即自动从本地服务加载/创建 gantt.json；「更新到文件」随时可点，每次都写 json + svg

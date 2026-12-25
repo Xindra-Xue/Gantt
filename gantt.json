@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-22T01:08:58.433Z",
+  "savedAt": "2026-12-25T07:40:53.732Z",
   "projectStart": "2026-12-18",
   "endDate": "2027-02-01",
   "segments": [
@@ -192,21 +192,21 @@
         },
         {
           "name": "子任务2",
-          "status": "green",
+          "status": "gray",
           "locked": false,
           "deps": [],
           "bars": [
-            13,
-            14,
-            15,
-            16,
-            17,
-            18,
-            19
-          ],
-          "gbars": [
+            8,
+            9,
+            10,
+            11,
+            12,
             13,
             14
+          ],
+          "gbars": [
+            8,
+            9
           ],
           "lateStop": null,
           "owner": "AC"

@@ -80,7 +80,11 @@
 git clone git@github.com:Xindra-Xue/Gantt.git
 ```
 
-将文件gantt.py, gantt.html两个文件拷贝到本地任意项目文件夹，右键执行gantt.py，即可运行gantt服务，gantt服务将自动跳转到浏览器进行编辑任务进度
+将文件gantt.py, gantt.html两个文件拷贝到本地任意项目文件夹，执行
+```shell
+python3 gantt.py
+```
+即可运行gantt服务，gantt服务将自动跳转到浏览器进行编辑任务进度
 
 ### 3.3 二次开发
 
